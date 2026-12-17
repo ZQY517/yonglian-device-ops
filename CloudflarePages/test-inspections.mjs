@@ -7,6 +7,11 @@ import {query} from './read.js'
 import {mutate} from './engine.js'
 const fixture=JSON.parse(fs.readFileSync('site/demo.json','utf8'))
 const db=structuredClone(fixture)
+const extra=new Set(fixture.alerts.filter(a=>a.fault_type).flatMap(a=>[a.inspection_id,a.recheck_id]))
+fixture.inspections=fixture.inspections.filter(r=>!extra.has(r.id))
+fixture.alerts=fixture.alerts.filter(r=>!r.fault_type)
+fixture.history=fixture.history.filter(r=>r.operator!=='演示补录'&&!r.snapshot?.fault_type&&!(r.category==='巡检'&&extra.has(r.record_id)))
+db.history=structuredClone(fixture.history)
 const sample=r=>(r.source||r.snapshot?.source)===inspectionSource
 for(const k of ['alerts','history','inspections'])db[k]=db[k].filter(r=>!sample(r))
 // Simulate a previous installation with extra checks and alerts and a different last id.

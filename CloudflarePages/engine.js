@@ -35,6 +35,9 @@ export function mutate(db,action,x,time){
   const active=id=>{const d=get(db,"devices",id);check(!d.retired,"设备已退役");return d}
   const note=(optional=false)=>short(x.note||"",500,optional)
   const admin=()=>check(x.role==="管理员","请切换到管理员身份")
+  if((action==='power'||action==='weekly')&&x.week_start!==undefined){
+    check(typeof x.day==='string'&&monday(x.day)===x.week_start,'日期必须在所选自然周内')
+  }
   function log(table,r,action,detail){
     const device_id=(table==="devices"?r.id:r.device_id)??null
     const group_id=(table==="groups"?r.id:r.group_id)??null

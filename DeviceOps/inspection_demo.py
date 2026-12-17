@@ -48,7 +48,7 @@ def routine(name, i):
 def initialize(db):
     for table, columns in {
         "inspections": dict(source="TEXT", phase="TEXT", metric="TEXT", unit="TEXT", value="REAL"),
-        "alerts": dict(source="TEXT", metric="TEXT", unit="TEXT", cause="TEXT", inspection_id="INTEGER",
+        "alerts": dict(source="TEXT", fault_type="TEXT", metric="TEXT", unit="TEXT", cause="TEXT", inspection_id="INTEGER",
                        recheck_id="INTEGER", verified_value="REAL"),
     }.items():
         current = {r[1] for r in db.execute(f"PRAGMA table_info({table})")}

@@ -2,22 +2,37 @@
 
 [公开演示](https://xunwei-ops-demo.pages.dev/) · [问诊](https://xunwei-ops-demo.pages.dev/#consult/1) · [周能耗](https://xunwei-ops-demo.pages.dev/#weekly/1) · [健康档案](https://xunwei-ops-demo.pages.dev/#health/1) · [知识库](https://xunwei-ops-demo.pages.dev/#knowledge)
 
+## 用电趋势和告警问诊
+
+- 在[能耗优化](https://xunwei-ops-demo.pages.dev/#weekly/2)选择设备。周图显示所选自然周的周一至周日，季度图按周汇总，年度图按月汇总。点日期或左右箭头切换时段。点「周汇总」可查原有 12 周或 26 周的周报、基线和预警。
+- 「录入日能耗」和「录入周能耗」限定所选周，日期不可晚于今天。补录历史时先切换周。日读数以最后一次修正为准。周报独立保存，不与日读数累加。
+- 图表下方可切换「每周明细」「每日明细」「全部设备」。后者列出每台设备的周、季度和年度用电量，以及有记录的天数。可按设备或组名搜索，已退役设备只读。
+- 在[告警中心](https://xunwei-ops-demo.pages.dev/#alerts)按「全部故障类型」筛选，例如「谐波超限」。在列表或详情点击「AI 问诊」会自动发送一次处理问题，带上该告警编号、对象、指标、数值、阈值和状态。已处理的告警侧重复盘。单独打开问诊页不会自动发问。各设备类型提供不同的常见问题，点击「换一组」轮换。
+
+### 统计与补录口径
+
+- 统计日按中国标准时间。接口 `GET /api/state` 增加 `daily[设备编号 ID][YYYY-MM-DD]`，只取同台同日最后一次读数，数值 0 有效，缺报和未来日期不补零。周一至周日共 7 个日期，季度首尾跨周只取本季度日期，年度按自然月。季度和年度仅累计已有日读数，尚未结束的周、月是部分合计。
+- 周图将每周上下限和动态基线按 1/7 折算为每日参考值。季度、年度按各统计段实际有日读数的日期累加参考值。曲线偏离用于提示，正式预警仍按独立周报上限和原同日功耗规则判断。日累计与上报周合计不一致时分开展示，日读数修正不会改写原周报。
+- 从能耗优化提交 `POST /api/power` 或 `POST /api/weekly` 时携带 `week_start`（所选周的周一）。表单及服务同时校验统计日属于该周且不晚于今天。原有按日批量录入接口仍支持独立选择历史日期。
+- 每台设备增加 3 个不同的故障案例，共 144 条，新增 20 种故障类型。沿用「巡检告警」大类，新字段 `alerts.fault_type` 记录具体故障，原案例按指标筛选。每次增加一条异常巡检、一条复测及触发与关闭的操作快照。已退役设备的问诊仅作历史复盘，分组告警保留组别及同组参考设备。
+- 新增能耗使用标注「演示补录」的历史台账，部分统计日早于平台建档日。只填补默认设备的空缺，退役后不补用电。已存在的日读数、基准和手工周报优先。整周齐备才补历史周报，当前周展示日累计与已有周报。日用电导入按设备和周留批次记录，逐日明细见功耗导出。示例及阈值仅供演示。
+
 ## 单机巡检与告警
 
 1. 打开[设备台账](https://xunwei-ops-demo.pages.dev/#devices)，在 PWB-001 行点击「详情 → 单机巡检」。从「专项排查」或「整改复测」点「关联告警」，可核对当次现象、读数、上次正常值、示例上限、原因、处置及复测结果。
 2. 在「本机告警」查看这台设备的各类告警。要跨设备查询，可在[告警中心](https://xunwei-ops-demo.pages.dev/#alerts)选择「巡检告警」。在「历史查询」按设备和告警类型筛选，能看到触发和复测关闭时的记录。
 3. 在[问诊](https://xunwei-ops-demo.pages.dev/#consult/1)选择 PWB-001，问“请查本机巡检和告警，上次泵体振动超限的读数、原因、处置和复测结果分别是什么？”可对照振动 5.7 mm/s、示例上限 4.5 mm/s、复测 2.4 mm/s。
 
-48 台示例设备各补充 5 次单机巡检和 1 条已处理的巡检告警，均标注「演示补录」。两台已退役设备只保留退役前的示例。示例上限仅供演示，不可用于现场判断。
+48 台示例设备各有 11 次单机巡检和 4 条已处理的巡检告警，均标注「演示补录」。两台已退役设备只保留退役前的示例。示例上限仅供演示，不可用于现场判断。
 
 ### 补录范围与数据字段
 
-按演示台账补充 240 条单机巡检、48 条已处理巡检告警和 336 条操作快照。每台设备按时间依次有例行巡检、专项排查、整改复测、跟踪巡检和近期例行巡检。排污泵、变压器、消防泵、电梯和高压进线柜使用不同的检查项，共涵盖 15 项指标。组巡检保留原范围，单机记录只绑定当次受检设备。
+首批按演示台账补充 240 条单机巡检、48 条已处理巡检告警和 336 条操作快照。首批记录按时间依次有例行巡检、专项排查、整改复测、跟踪巡检和近期例行巡检。排污泵、变压器、消防泵、电梯和高压进线柜使用不同的检查项，首批共涵盖 15 项指标。组巡检保留原范围，单机记录只绑定当次受检设备。
 
 | 记录 | 字段与含义 |
 | --- | --- |
 | 单机巡检 `inspections` | `device_id`、`group_id` 定位设备和分组，`source` 标明来源，`phase` 为巡检环节，`metric`、`unit`、`value` 为指标、单位及读数，`note`、`result`、`time`、`operator` 记录现象、结果、时间和巡检人 |
-| 巡检告警 `alerts` | `source`、`metric`、`unit` 与巡检一致，`inspection_id` 指向异常巡检，`value`、`baseline`、`threshold` 为异常值、前次正常值和示例上限，`time`、`operator` 标记触发时间和巡检人 |
+| 巡检告警 `alerts` | `source`、`metric`、`unit` 与巡检一致，`inspection_id` 指向异常巡检，`value`、`baseline`、`threshold` 为异常值、前次正常值或示例正常值和示例上限，`time`、`operator` 标记触发时间和巡检人 |
 | 告警复核 `alerts` | `cause`、`resolution` 为排查原因和处置说明，`recheck_id` 指向复测巡检，`verified_value` 是复测读数，`status`、`handler`、`handled_at` 记录状态、复核人和处理时间 |
 | 操作快照 | 每次巡检、告警触发及复测关闭各留一条，历史查询支持按设备与「巡检告警」筛选，JSON 和 CSV 导出保留关联编号 |
 
@@ -138,6 +153,15 @@
 
 ## 文件清单
 
+### 分时段能耗和告警问诊
+
+| 范围 | 新增 | 修改 |
+| --- | --- | --- |
+| CloudflarePages | energy-demo.js、test-energy.mjs | bootstrap.sql、worker.js、read.js、engine.js、context.js、inspection-demo.js、src/browser-store.js、test-inspections.mjs |
+| DeviceOps | energy_demo.py、test_energy.py | main.py、weekly.py、inspection_demo.py、ai.py、test_demo.py、test_inspections.py |
+| 两版前端各自的 src 目录 | energy-series.js、energy-series.d.ts、questions.ts | Weekly.tsx、weekly.css、Consult.tsx、diagnosis.ts、Dialog.tsx、Pages.tsx、Dashboard.tsx、data.ts、care.css |
+| 说明 | 无 | 根目录和两版 README.md、docs/implementation.md |
+
 ### 单机巡检与巡检告警
 
 | 范围 | 新增 | 修改 |
@@ -180,6 +204,6 @@
 
 ## 验证
 
-- 在 CloudflarePages 下执行 `npm ci`、`npm run build`、`npm run build:static`、`node test-care.mjs`、`node test-ai.mjs` 和 `node test-inspections.mjs`。
-- 在 DeviceOps/frontend 下执行 `npm ci`、`npm run build`。在 DeviceOps 下安装 requirements.txt、pytest 和 httpx 后执行 `python -m pytest -q test_demo.py test_ai.py test_inspections.py`。
+- 在 CloudflarePages 下执行 `npm ci`、`npm run build`、`npm run build:static`、`node test-care.mjs`、`node test-ai.mjs`、`node test-inspections.mjs` 和 `node test-energy.mjs`。
+- 在 DeviceOps/frontend 下执行 `npm ci`、`npm run build`。在 DeviceOps 下安装 requirements.txt、pytest 和 httpx 后执行 `python -m pytest -q test_demo.py test_ai.py test_inspections.py test_energy.py`。
 - 在独立测试库验证三种运行方式的追问归档、批量基准、低值标记、超限复核、知识库引用、四档试算、维修复核、模拟通知、状态持久化、二维码和 JSON/CSV 导出。公开站用两种异响描述验证模型报告，按实际调用量计费，未回写测试工单或档案。独立测试库回放模型响应，验证两次追问、快速重试、回写、证据快照和两种导出。纯静态版验证无模型时只显示记录摘要。

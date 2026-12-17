@@ -26,6 +26,7 @@ import weekly
 import care
 import ai
 import inspection_demo
+import energy_demo
 from sample import seed, upgrade_catalog
 
 def initialize():
@@ -48,6 +49,9 @@ def initialize():
         if version < 4 and os.getenv("DEVICE_SEED","1")!="0":
             inspection_demo.backfill(db)
             db.execute("PRAGMA user_version=4")
+        if version < 5 and os.getenv("DEVICE_SEED","1")!="0":
+            energy_demo.backfill(db)
+            db.execute("PRAGMA user_version=5")
 
 @asynccontextmanager
 async def lifespan(app):
@@ -90,9 +94,11 @@ class WearForm(Action):
     device_id:int
     value:float=Field(ge=0,le=100)
 class PowerForm(Action):
+    week_start:date|None=None
     day:date
     values:dict[int,Annotated[float,Field(ge=0,le=1e9)]]=Field(min_length=1,max_length=1000)
 class WeeklyForm(Action):
+    week_start:date|None=None
     device_id:int
     day:date
     value:float=Field(ge=0,le=1e9)
@@ -257,8 +263,13 @@ def save_week_rule(x:WeekRuleForm,bg:BackgroundTasks):
     bg.add_task(notify,ids)
     return {'id':key}
 
+def validate_week(x):
+    if x.week_start is not None and weekly.monday(x.day) != x.week_start:
+        raise ValueError("日期必须在所选自然周内")
+
 @app.post("/api/weekly")
 def save_week(x:WeeklyForm,bg:BackgroundTasks):
+    validate_week(x)
     ids=[]
     with s.session(True) as db:
         row=weekly.record(db,x.device_id,x.day,x.value,x.operator,s.now(),ids)
@@ -267,6 +278,7 @@ def save_week(x:WeeklyForm,bg:BackgroundTasks):
 
 @app.post("/api/power")
 def power(x:PowerForm,bg:BackgroundTasks):
+    validate_week(x)
     day=x.day.isoformat()
     if day>s.today():
         raise ValueError("不能录入未来日期")
@@ -332,7 +344,11 @@ def dashboard(request:Request, day:date|None=None):
         data["readings"]=s.rows(db,"SELECT * FROM readings WHERE day=?",selected)
         data["analysis"]=s.analysis(db,selected)
         trend=[]
-        totals=dict(db.execute("SELECT day, SUM(value) FROM readings GROUP BY day"))
+        totals={}
+        data["daily"]={}
+        for did,day,value in db.execute("SELECT device_id,day,value FROM readings ORDER BY day"):
+            data["daily"].setdefault(did,{})[day]=value
+            totals[day]=totals.get(day,0)+value
         counts=dict(db.execute("""SELECT substr(time,1,10),count(DISTINCT group_id) FROM inspections
                          WHERE device_id IS NULL GROUP BY substr(time,1,10)"""))
         for i in range(27,-1,-1):

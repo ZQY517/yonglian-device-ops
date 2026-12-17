@@ -150,7 +150,9 @@ def test_property_equipment_demo(tmp_path,monkeypatch):
         assert [slots.count(i) for i in range(1,8)]==[10,10,4,10,10,2,2]
         assert [d["code"] for d in data["devices"] if d["code"].endswith("-001")]==[
             "PWB-001","BYQ-001","XFB-001","DT-001","GYG-001"]
-        assert len(data["weekly"])==26 and all(w["device_id"]==1 for w in data["weekly"])
+        assert {w["device_id"] for w in data["weekly"]}==set(range(1,49))
+        assert len([w for w in data["weekly"] if w["device_id"]==1 and w["operator"]=="演示数据"])==26
+        assert all(len(data["daily"][str(did)])>=330 for did in range(1,49))
         refs={r["device_id"]:r["refs"] for r in data["analysis"] if r["device_id"]}
         assert [refs[i] for i in (1,25,35,45,47)]==[23,9,7,1,1]
         assert all(r["status"]=="样本不足" for r in data["analysis"] if r["group_id"] in (6,7))

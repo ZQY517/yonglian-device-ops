@@ -8,6 +8,7 @@ export function mergeInspectionDemo(db,fixture){
     return ref&&!covered.has(d.id)&&ref.code===d.code&&ref.name===d.name&&ref.group_id===d.group_id&&
       (!d.retired||ref.retired)&&fixture.inspections.every(r=>r.device_id!==d.id||r.source!==inspectionSource||r.time>=d.created)
   }).map(d=>d.id))
+  const additionalChecks = new Set(fixture.alerts.filter(a=>a.fault_type).flatMap(a=>[a.inspection_id,a.recheck_id]))
   const ids={inspections:new Map(),alerts:new Map()}
   function remap(r){
     const row={...r}
@@ -20,6 +21,7 @@ export function mergeInspectionDemo(db,fixture){
   for(const table of ['inspections','alerts']){
     for(const r of fixture[table]){
       if(r.source!==inspectionSource||!eligible.has(r.device_id))continue
+      if(table==='inspections'?additionalChecks.has(r.id):r.kind!=='巡检告警'||r.fault_type)continue
       const id=db[table].length+1
       ids[table].set(r.id,id)
       db[table].push({...remap(r),id})
@@ -28,7 +30,7 @@ export function mergeInspectionDemo(db,fixture){
   for(const e of fixture.history){
     if(e.snapshot?.source!==inspectionSource||!eligible.has(e.device_id))continue
     const record_id=ids[e.category==='巡检'?'inspections':'alerts'].get(e.record_id)
-    if(!record_id)throw Error('操作快照关联缺失')
+    if(!['巡检','告警'].includes(e.category)||!record_id)continue
     db.history.push({...e,id:(db.eventOffset||0)+db.history.length+1,record_id,snapshot:{...remap(e.snapshot),id:record_id}})
   }
   return ids.alerts.size

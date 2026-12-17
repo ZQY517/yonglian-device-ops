@@ -4,7 +4,7 @@ export type Device={id:number,group_id:number,code:string,name:string,model:stri
 export type Named={id:number,name:string}
 export type Group=Named&{type_id:number}
 export type RecordBase={id:number,operator:string,time:string,device_id:number|null,group_id:number}
-export type Alert=RecordBase&{source?:string,metric?:string,unit?:string,cause?:string,inspection_id?:number,recheck_id?:number,verified_value?:number,rule_id?:number,review_status?:string,reviewer?:string,review_note?:string,reviewed_at?:string,kind:string,lower?:number,upper?:number,season?:string,day:string,value:number,baseline:number,threshold:number,refs:number,status:string,is_above:number,resolution:string,handler:string,handled_at:string,delivery:string}
+export type Alert=RecordBase&{source?:string,fault_type?:string,metric?:string,unit?:string,cause?:string,inspection_id?:number,recheck_id?:number,verified_value?:number,rule_id?:number,review_status?:string,reviewer?:string,review_note?:string,reviewed_at?:string,kind:string,lower?:number,upper?:number,season?:string,day:string,value:number,baseline:number,threshold:number,refs:number,status:string,is_above:number,resolution:string,handler:string,handled_at:string,delivery:string}
 export type Repair=RecordBase&{due?:string,alert_id:number|null,note:string,status:string,review:string,reviewer:string,reviewed_at:string}
 export type Check=RecordBase&{result:string,note:string,source?:string,phase?:string,metric?:string,value?:number,unit?:string}
 export type Reading=RecordBase&{day:string,value:number}
@@ -12,6 +12,7 @@ export type Analysis={type_id:number,device_id:number|null,group_id:number,size:
 export type EventRow=RecordBase&{action:string,detail:string,category:string,snapshot:Record<string,unknown>,kind:string,day:string,record_id:number}
 export type State={
   care:import('./model').RecordItem[],
+  daily:Record<number,Record<string,number>>,
   weekly:Weekly[],week_rules:WeekRule[],
   day:string,today:string,time:string,feishu:boolean,origins:string[],
   types:Named[],groups:Group[],devices:Device[],alerts:Alert[],repairs:Repair[],inspections:Check[],

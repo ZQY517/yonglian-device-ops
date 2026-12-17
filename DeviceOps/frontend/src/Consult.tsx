@@ -7,6 +7,7 @@ import {DevicePicker} from './Advice'
 import {Empty} from './Dashboard'
 import {service,standalone} from './service'
 import {askDevice,canRetry,modes,reasons,reportIssues,type Mode,type ModelStatus,type Turn} from './chat'
+import {prompts,alertQuestion} from './questions'
 import './consult.css'
 
 function ModelWait({mode}:{mode:Mode}){
@@ -86,7 +87,12 @@ function Trace({turn:t,device,index}:{turn:Turn,device:string,index:number}){
 }
 export function Consult({c,route}:{c:Ctx,route:Route}){
  const {s,go}=c
- const d=s.devices.find(x=>x.id===route.id&&!x.retired)||s.devices.find(x=>!x.retired)
+ const [batch,rotate]=useState(0)
+ const [linked,link]=useState(!!route.filter)
+ const alertId=linked&&route.filter?Number(route.filter):undefined
+ const focus=alertId?s.alerts.find(a=>a.id===alertId):undefined
+ const d=s.devices.find(x=>x.id===route.id)||(!route.id?s.devices.find(x=>!x.retired):undefined)
+ const related=d&&focus&&(focus.device_id===d.id||(!focus.device_id&&focus.group_id===d.group_id))
  const [turns,set]=useState<Turn[]>([]),[message,input]=useState(''),[busy,lock]=useState(false),[warning,warn]=useState('')
  const [online,update]=useState<ModelStatus>()
  const bottom=useRef<HTMLDivElement>(null),controller=useRef<AbortController|null>(null)
@@ -102,7 +108,13 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    if(last?.report)document.getElementById('diagnostic-'+(turns.length-1))?.scrollIntoView({block:'start'})
    else if(turns.length)bottom.current?.scrollIntoView({block:'nearest'})
  },[turns.length,pending,last?.report])
- if(!d)return <Empty text="请先选择一台在用设备"/>
+ // Only an explicit alert action sets route.filter. Reloading the URL won't resubmit.
+ useEffect(()=>{
+   if(!related||!focus||!d)return
+   const timer=window.setTimeout(()=>send(alertQuestion(focus,typeName(s,d),!!d.retired)),0)
+   return ()=>clearTimeout(timer)
+ },[])
+ if(!d||alertId&&!related)return <Empty text="告警与当前设备不匹配，请返回告警中心重新选择"/>
  const name=typeName(s,d),thread=turns.map(t=>t.question)
  const first=thread.findIndex(isSymptom)
  const symptoms=first<0?[]:thread.slice(first)
@@ -112,7 +124,6 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  const q=requested>=0?undefined:ask.questions[symptoms.length-1]
  const localPrompts=turns.map((t,i)=>t.stage==='done'&&(!t.model||t.reason)&&first>=0&&i>=first&&(requested<0||i<requested)
    ?ask.questions[i-first]?.[0]:undefined)
- const alertId=route.filter?Number(route.filter):undefined
  const send=async(v:string,retry=false)=>{
    v=v.trim()
    if(!v||disabled||controller.current)return
@@ -131,7 +142,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
      })
    }finally{controller.current=null}
  }
- const start=()=>{set([]);input('');warn('')}
+ const start=()=>{link(false);set([]);input('');warn('');rotate(0)}
  const archive=async()=>{
    if(!last?.answer||disabled||!last.facts||(!last.facts.rows.length&&!result))return
    lock(true)
@@ -150,16 +161,17 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    }finally{lock(false)}
  }
  const assessment=currentAssessment(s,d)
- const suggested=q?q.slice(1):turns.length?['还有哪些未结工单？','最近四周能耗怎样？','下一步要核对什么？']:[name+'运行异响','最近四周能耗有异常吗？','概括当前健康与告警情况']
+ const suggested=q?q.slice(1):turns.length?['还有哪些未结工单？','最近四周能耗怎样？','下一步要核对什么？']:prompts(s,d,batch)
  return <>
- <section className="panel care-bar"><DevicePicker c={c} page={12} id={d.id}/>
+ <section className="panel care-bar"><DevicePicker c={c} page={12} id={d.id} retired={!!d.retired}/>
  <div className="inline wrap"><button className="btn" onClick={()=>go(11,'',d.id)}><HeartPulse size={16}/>健康档案</button><button disabled={disabled} className="btn soft" onClick={start}>重新问诊</button></div></section>
  <div className="consult-grid">
  <section className="panel care-pad chat">
   <div className="between"><h2 className="inline"><Bot size={21}/>工程问诊助手</h2>
     <span className={'ai-mode'+(online?.enabled?' live':'')}><i/>{standalone?'本机数据':online?.enabled?'AstraFlow · '+online.model:online?'本地规则':'设备运行库'}</span>
   </div>
-  {route.filter&&<small>来自告警 #{route.filter}　·　{look(s).label(d.id)}</small>}
+  {focus&&<small>来自告警 #{focus.id}　·　{look(s).target(focus)}{!focus.device_id&&' · 按分组分析，所选设备仅为组内参考'}</small>}
+  {!!d.retired&&<small>设备已退役 · 仅供历史复盘</small>}
   {!turns.length&&<div className="ai-start">
     <b>想了解这台{name}的什么情况？</b>
     <p>可以询问用电趋势、未结告警和维修进度，也可以描述现场现象，逐步排查故障。</p>
@@ -176,14 +188,14 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
     {localPrompts[i]&&<div className="speech">{localPrompts[i]}</div>}
   </div>)}
   <div className="ai-compose">
-   {!pending&&<div className="inline wrap">{suggested.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}</div>}
+   {!pending&&<div className="inline wrap">{suggested.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}{!turns.length&&<button className="link" onClick={()=>rotate(v=>v+1)}>换一组</button>}</div>}
    {online?.enabled&&first>=0&&!disabled&&requested<0&&<div><button className="btn soft" onClick={()=>send('根据现有描述生成五步诊断报告')}><BookOpen size={15}/>生成五步诊断报告</button></div>}
-   <form className="ask-form" onSubmit={e=>{e.preventDefault();send(message)}}><input aria-label="描述现象" placeholder={pending?'正在查询和分析…':turns.length?'补充现场信息，或继续提问…':'例如，排污泵异响'} value={message} onChange={e=>input(e.target.value)}/>{pending?<button type="button" className="btn" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="btn primary" disabled={disabled||!message.trim()}><Send size={15}/>发送</button>}</form>
+   <form className="ask-form" onSubmit={e=>{e.preventDefault();send(message)}}><input aria-label="描述现象" placeholder={pending?'正在查询和分析…':turns.length?'补充现场信息，或继续提问…':'例如，'+suggested[0]} value={message} onChange={e=>input(e.target.value)}/>{pending?<button type="button" className="btn" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="btn primary" disabled={disabled||!message.trim()}><Send size={15}/>发送</button>}</form>
    <small>{standalone?'本机查询，问诊数据保留在此浏览器。':'在线问答向 AstraFlow 发送问题、最近 3 轮对话和设备摘要。报告使用本次问诊的现场描述和设备记录。请勿输入隐私或密钥。'}回写后档案可公开查看。</small>
    {warning&&<p className="risk" role="alert">{warning}</p>}
   </div>
   <div ref={bottom}/>
-  {last?.answer&&(!!last.facts?.rows.length||!!result)&&!pending&&!q&&(!last.observations||!!result)&&<div className="inline wrap"><button className="btn primary" disabled={disabled} onClick={archive}><ClipboardPlus size={17}/>回写健康档案</button>
+  {!d.retired&&last?.answer&&(!!last.facts?.rows.length||!!result)&&!pending&&!q&&(!last.observations||!!result)&&<div className="inline wrap"><button className="btn primary" disabled={disabled} onClick={archive}><ClipboardPlus size={17}/>回写健康档案</button>
      <button className="btn" disabled={disabled} onClick={()=>c.open({type:'登记维修',id:d.id})}>登记维修</button></div>}
  </section>
  <section className="panel care-pad chat-side">

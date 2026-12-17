@@ -18,13 +18,19 @@ export function query(db,path,params,origin) {
   const table=params.get("table")||'all'
   if(path==="state"){
     const {types,devices,groups}=db
-    const all=[...latest(db).values()]
-    const readings=all.filter(r=>r.day===day)
+    const daily={},totals={},selected=new Map()
+    for(const r of db.power){
+      const dates=daily[r.device_id]??={}
+      totals[r.day]=(totals[r.day]||0)+r.value-(dates[r.day]||0)
+      dates[r.day]=r.value
+      if(r.day===day)selected.set(r.device_id,r)
+    }
+    const readings=[...selected.values()]
     const trend=Array.from({length:28},(_,i)=>{
-      const d=dateMinus(today,27-i),rows=all.filter(r=>r.day===d)
-      return {day:d,total:rows.length?Number(rows.reduce((v,r)=>v+r.value,0).toFixed(4)):null}
+      const d=dateMinus(today,27-i)
+      return {day:d,total:totals[d]==null?null:Number(totals[d].toFixed(4))}
     })
-    return {types,groups,devices,care:db.care||[],week_rules:db.week_rules,weekly:db.weekly,readings,trend,analysis:analyze(db,readings),time,today,day,origins:[origin],feishu:false,
+    return {types,groups,devices,care:db.care||[],week_rules:db.week_rules,weekly:db.weekly,daily,readings,trend,analysis:analyze(db,readings),time,today,day,origins:[origin],feishu:false,
       ...Object.fromEntries(['inspections','alerts','wear','repairs'].map(k=>[k,sorted(db[k])]))}
   }
   const events=()=>sorted(db.history.filter(row=>{

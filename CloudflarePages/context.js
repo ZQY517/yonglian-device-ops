@@ -33,7 +33,7 @@ export function queryPlan(input,tool,today=now().slice(0,10)){
   const count=q.match(/(?:近|前|最近|过去)\s*(\d+|[一二三四五六七八九十两])\s*(?:个)?(?:天|日|周|次|条|张)/)?.[1]
   const n=Number(count)||(count==='两'?2:'一二三四五六七八九十'.indexOf(count)+1)
   const limit=n?Math.min(n,14):model&&Number.isInteger(tool.limit)?Math.min(14,Math.max(tool.limit,1)):0
-  return {sources,limit,start,end,ownOnly:/本机|这台|单机|逐台/.test(q)&&!/同组|整组/.test(q),open_only:/未结|未完|待处理|待修|未闭环|待检修/.test(q)||!!(model&&tool.open_only===true),method:model?'model':'local'}
+  return {sources,limit,start,end,question:q,ownOnly:/本机|这台|单机|逐台/.test(q)&&!/同组|整组/.test(q),open_only:/未结|未完|待处理|待修|未闭环|待检修/.test(q)||!!(model&&tool.open_only===true),method:model?'model':'local'}
 }
 
 // All collection names are server-owned. Device and group scope never come from a tool.
@@ -47,7 +47,7 @@ export function collections(plan,alertId){
   return [...names]
 }
 export function deviceMeta(db,id,alertId){
-  const d=db.devices.find(x=>x.id===id&&!x.retired)
+  const d=db.devices.find(x=>x.id===id)
   if(!d)return null
   const group=db.groups.find(g=>g.id===d.group_id)
   const name=db.types.find(t=>t.id===group.type_id)?.name
@@ -55,7 +55,7 @@ export function deviceMeta(db,id,alertId){
   const related=r=>r.device_id===id||(r.device_id==null&&r.group_id===d.group_id)
   const focus=alertId&&db.alerts.find(a=>a.id===alertId&&related(a))
   if(alertId&&!focus)return null
-  return {d,related,focus,device:type+' · 设备 #'+id+' · 分组 #'+d.group_id}
+  return {d,related,focus,device:type+' · 设备 #'+id+' · 分组 #'+d.group_id+(d.retired?' · 已退役，仅复盘历史':'')}
 }
 export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况'})){
   const meta=deviceMeta(db,id,alertId)
@@ -71,9 +71,9 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
     const sign=r.kind==='耗损告警'?'≥':r.kind==='周能耗预警'&&r.value<r.threshold?'<':'>'
     const base=scope(r)+' #'+r.id+' '+r.kind+' · '+r.day+' · '+(r.metric||'')+' '+r.value+' '+unit+
       '，基线 '+r.baseline+' '+unit+'，触发条件 '+sign+' '+r.threshold+' '+unit+' · '+r.status+(r.review_status?' / '+r.review_status:'')
-    if(r.source==='演示补录'&&r.kind==='巡检告警')return base+' · 演示补录 · 异常巡检 #'+r.inspection_id+
+    if(r.source==='演示补录'&&r.kind==='巡检告警')return base+' · 演示补录 · '+(r.fault_type||'')+' · 异常巡检 #'+r.inspection_id+
       ' · 历史原因 '+r.cause+' · '+r.resolution+' · 复测 #'+r.recheck_id+' '+r.handled_at.slice(0,16).replace('T',' ')
-    return base+(r.handled_at?' · 处理时间 '+r.handled_at.slice(0,16).replace('T',' '):'')
+    return base+(r.source==='演示补录'?' · 演示补录':'')+(r.handled_at?' · 处理时间 '+r.handled_at.slice(0,16).replace('T',' '):'')
   }
   if(focus){add('关联告警',alert(focus));queried.push('关联告警')}
   for(const key of sources){
@@ -110,7 +110,10 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
         const own=matches.filter(r=>r.device_id===id).length
         counts.push((open_only&&key!=='inspections'?'未结':'')+label+' 本机 '+own+' 条'+(plan.ownOnly?'':'，同组 '+(matches.length-own)+' 条'))
         // Group checks cannot replace machine-specific observations.
-        if(key==='inspections'||key==='alerts')matches.sort((a,b)=>Number(!a.device_id)-Number(!b.device_id))
+        if(key==='inspections'||key==='alerts'){
+          const rank=r=>!r.device_id?2:[r.metric,r.fault_type].some(v=>v&&plan.question?.includes(v))?0:1
+          matches.sort((a,b)=>rank(a)-rank(b))
+        }
       }
       for(const r of matches.filter(r=>key!=='alerts'||r.id!==focus?.id).slice(0,n)){
         const stamp=r.time.slice(0,16).replace('T',' ')

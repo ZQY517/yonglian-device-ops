@@ -21,6 +21,8 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
   const [role,setRole]=useState<string>(u.role),[op,person]=useState(u.operator==='巡检员'?'':u.operator)
   const [mode,setMode]=useState(m.mode||''),[note,desc]=useState(''),[date,day]=useState(m.mode==='today'?s.today:s.day)
   const [week,pickWeek]=useState(m.mode||monday(s.today))
+  const weekStart=monday((title==='录入日能耗'||title==='录入周能耗')&&m.mode?m.mode:s.today)
+  const weekEnd=shift(weekStart,6)<s.today?shift(weekStart,6):s.today
   const [values,read]=useState<Record<number,string>>({})
   const [warn,warning]=useState('')
   const [tid,choose]=useState(0)
@@ -69,11 +71,17 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
         if(await write('week_rules',{...rule,transition_months,device_id:ids[0],device_ids:ids},'已保存 '+ids.length+' 台设备的能耗基准'))go(10,undefined,ids[0])
         break
       }
+      case '录入日能耗':{
+        if(!m.id||!week||week<weekStart||week>weekEnd)return warning('日期必须在所选自然周内，且不得晚于今天')
+        await write('power',{day:week,week_start:weekStart,values:{[m.id]:Number(body.value)}},'已保存日用电量并重新分析')
+        break
+      }
       case '录入周能耗':{
+        if(!week||week<weekStart||week>weekEnd)return warning('日期必须在所选自然周内，且不得晚于今天')
         const start=monday(week),value=Number(body.value),limits=weekInfo(s,m.id!,start)
         if(!limits)return warning('请先设置该设备的基准')
         const outcome=judgment(value,limits)
-        if(await write('weekly',{day:start,value,device_id:m.id},'已保存周能耗 · '+outcome+(outcome==='偏高'?' · 待复核':outcome==='偏低'?' · 仅标记异常':'')))go(10,start,m.id)
+        if(await write('weekly',{day:week,week_start:weekStart,value,device_id:m.id},'已保存周能耗 · '+outcome+(outcome==='偏高'?' · 待复核':outcome==='偏低'?' · 仅标记异常':'')))go(10,start,m.id)
         break
       }
       case '切换操作员':c.changeUser({operator,role:role as User['role']});open(null);toast('已切换为 '+operator);break
@@ -123,6 +131,13 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
       <p>以下面的设备为模板，将统一范围应用于已选设备。</p>
       <RuleFields s={s} id={m.id!}/>{submit('应用到 '+ids.length+' 台设备')}</>
     if(title==='设置能耗基准')return <><RuleFields s={s} id={m.id!}/>{submit('保存基准')}</>
+    if(title==='录入日能耗')return <>
+      <h3>{label(m.id)}</h3>
+      <div className="wk-preview"><b>{weekStart} 至 {shift(weekStart,6)}</b>只能录入此周内已到的日期。修改将保留历史，不会覆盖独立周报。</div>
+      <label>用电日期<input type="date" name="day" min={weekStart} max={weekEnd} required value={week} onChange={e=>pickWeek(e.target.value)}/></label>
+      {s.daily[m.id!]?.[week]!=null&&<small>原日读数 {num(s.daily[m.id!][week],4)} kWh</small>}
+      <label>日用电量（kWh）<input type="number" key={week} step=".0001" min="0" max="1000000000" name="value" required placeholder="输入当天用电量"/></label>
+      {submit('保存日能耗')}</>
     if(title==='录入周能耗')return <><WeekFields s={s} id={m.id!} day={week} setDay={pickWeek}/>{submit('保存周能耗')}</>
     if(title==='切换操作员')return <>{opField}<label>演示身份<Tabs items={['管理员','操作员']} now={role} set={setRole}/></label><p>管理员可维护设备、类型和耗损率。姓名将用于后续操作留痕。</p>{submit('确认切换',false)}</>
     if(title==='快速搜索'){
@@ -212,10 +227,10 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
           <div className="between"><Kind kind={a.kind}/><Tag value={a.status}/></div>
           <h2>{target(a)}</h2>
           <div className="alertreason"><Reason a={a}/><p>{inspection?.note.replace(/^[^。]*。/,'')}</p></div>
-          {info([['告警编号','#'+a.id+' · '+a.source],['所属分组',gl(a.group_id)],['触发巡检','#'+a.inspection_id+' · '+dt(a.time)],['巡检人',a.operator],['上次正常读数',num(a.baseline)+' '+a.unit],['触发条件',a.metric+' > '+num(a.threshold)+' '+a.unit],['排查原因',a.cause],['处理说明',recheck?.note.replace(/^[^。]*。/,'')||a.resolution],['复测记录','#'+a.recheck_id+' · '+num(recheck?.value??a.verified_value)+' '+a.unit],['复核人',a.handler+' · '+dt(a.handled_at)]])}
+          {info([['告警编号','#'+a.id+' · '+a.source],['所属分组',gl(a.group_id)],['触发巡检','#'+a.inspection_id+' · '+dt(a.time)],['巡检人',a.operator],[a.fault_type?'示例正常值':'上次正常读数',num(a.baseline)+' '+a.unit],['触发条件',a.metric+' > '+num(a.threshold)+' '+a.unit],['排查原因',a.cause],['处理说明',recheck?.note.replace(/^[^。]*。/,'')||a.resolution],['复测记录','#'+a.recheck_id+' · '+num(recheck?.value??a.verified_value)+' '+a.unit],['复核人',a.handler+' · '+dt(a.handled_at)]])}
           <small>历史演示数据，示例上限仅用于本次演示，不作为现场作业或判断依据。</small>
           <div className="inline wrap">{device&&button('查看单机巡检',()=>open({type:'设备详情',id:device.id,mode:'checks'}))}
-            {device&&!device.retired&&button('AI 问诊',()=>go(12,String(a.id),device.id),true)}</div>
+            {device&&button('AI 问诊',()=>go(12,String(a.id),device.id),true)}</div>
         </>
       }
       const isWeek=a.kind===kinds[3],wear=a.kind===kinds[0],unit=wear?'%':' kWh'
@@ -226,7 +241,7 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
         {info([['告警编号','#'+a.id],[isWeek?'统计周':'统计日',isWeek?a.day+' 至 '+shift(a.day,6):a.day],['所属分组',gl(a.group_id)],['当前值',num(a.value,4)+unit],[isWeek?'触发时动态基线':wear?'固定基线':'参照中位数',num(a.baseline,4)+unit],['触发条件',(isWeek&&a.value<a.threshold?'< ':wear?'≥ ':'> ')+num(a.threshold,4)+unit+(wear||isWeek?'':'（基线 +20%）')],
           ...(isWeek?[[a.season+'范围',num(a.lower)+' – '+num(a.upper)+' kWh'] as [string,string]]:!wear?[['参照数量',a.refs+(a.device_id?' 台':' 组')] as [string,string]]:[]),['触发时间',dt(a.time)],['操作员',a.operator],['飞书通知',a.delivery],
           ...(a.resolution?[['处理说明',a.resolution],['处理人',a.handler+' · '+dt(a.handled_at)]] as [string,string][]:[])])}
-        {button('AI 问诊',()=>go(12,String(a!.id),a!.device_id||groupDevices(a!.group_id)[0]?.id))}
+        {!!(a.device_id||groupDevices(a.group_id).length)&&button('AI 问诊',()=>go(12,String(a!.id),a!.device_id||groupDevices(a!.group_id)[0]?.id))}
         {isWeek&&reviewState(a)&&<div className="notice">预警复核 · {reviewState(a)}　{a.reviewer&&a.reviewer+' · '+dt(a.reviewed_at)+' · '+a.review_note}</div>}
         {isWeek&&button('查看周能耗趋势',()=>go(10,a.day,a.device_id!))}
         {repair&&button('查看关联维修单 · '+repair.status,()=>open({type:'维修详情',rid:repair.id}),true)}

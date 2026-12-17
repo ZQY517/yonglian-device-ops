@@ -100,3 +100,5 @@
 .unit-log .between b{color:var(--dark)}
 .unit-log small{font-size:12px;color:#677994}
 .unit-log .link{justify-self:start}
+
+.alerts .alert-ask{display:block;margin-top:7px;font-size:12px;white-space:nowrap}.alerts .reason b{overflow-wrap:anywhere}.alerts .reason{min-width:165px}

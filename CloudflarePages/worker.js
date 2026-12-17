@@ -16,8 +16,8 @@ function qrcode(url) {
   const svg='<svg xmlns="http://www.w3.org/2000/svg" width="480" height="480" viewBox="0 0 '+len+' '+len+'" shape-rendering="crispEdges"><rect width="100%" height="100%" fill="white"/><path d="'+d+'"/></svg>'
   return new Response(svg,{headers:{...headers,"Content-Type":"image/svg+xml"}})
 }
-async function load(DB,history,write) {
-  const filter=history?"":write?" WHERE collection!='history' OR chunk=(SELECT MAX(chunk) FROM records WHERE collection='history')":" WHERE collection!='history'"
+async function load(DB,history,write,onlyHistory=false) {
+  const filter=onlyHistory?" WHERE collection='history'":history?"":write?" WHERE collection!='history' OR chunk=(SELECT MAX(chunk) FROM records WHERE collection='history')":" WHERE collection!='history'"
   const [head,documents]=await DB.batch([
     DB.prepare("SELECT id,event_count FROM revisions ORDER BY id DESC LIMIT 1"),
     DB.prepare("SELECT collection,chunk,payload FROM records"+filter+" ORDER BY collection,chunk")
@@ -39,7 +39,12 @@ async function save(DB,{model,rev,before}){
   for(const [key,rows] of Object.entries(model)){
     if(!Array.isArray(rows))continue
     const offset=key==="history"?model.eventOffset:0
-    for(let i=0;i<rows.length;i+=parts){
+    // Only the final block of these append-only ledgers can have changed.
+    let first=0
+    if(['power','weekly','week_rules','inspections','wear','care'].includes(key)){
+      while(before.has(key+"-"+(first/parts+1)))first+=parts
+    }
+    for(let i=first;i<rows.length;i+=parts){
       const chunk=(offset+i)/parts
       const prev=before.get(key+"-"+chunk)
       const payload=JSON.stringify(rows.slice(i,i+parts))
@@ -66,7 +71,7 @@ async function api(request,env,url){
     if(!["state","history","export"].includes(path))return error("未找到接口",404)
     const table=params.get("table")||"all"
     if(!["all","care","cases","history","devices","types","groups","power","wear","weekly","week_rules","inspections","alerts","repairs"].includes(table))return error("无效数据类型")
-    const {model}=await load(env.DB,path==='history'||(path==='export'&&["history","all"].includes(table)),false)
+    const {model}=await load(env.DB,path==='history'||(path==='export'&&["history","all"].includes(table)),false,path==='history'||(path==='export'&&table==='history'))
     const result=query(model,path,params,url.origin)
     if(path!=="export")return reply(result)
     const csv=params.get("fmt")==="csv"

@@ -102,3 +102,30 @@
 }
 @media(min-width:1141px) and (max-width:1210px){.week-plot{font-size:11px}}
 @media(max-width:385px){.wk-key{column-gap:6px}.wk-summary strong{font-size:17px}.season>div small{font-size:9px}.season svg{display:none}.wk-summary>div+div{padding-left:6px}.week-bar{padding:12px}.wk-key i{width:8px}}
+
+.energy-head{flex-wrap:wrap;gap:10px;padding-block:12px!important}
+.period-tools{gap:4px;margin:-4px 0 12px}
+.period-tools select{width:auto;height:32px;margin-left:auto;font-size:12px}
+.week-table .wk-tools input:not([type]){width:180px;height:34px}
+.wk-column span small{display:block;text-align:center;font:11px/1.75 'Microsoft YaHei';color:#8294b1}
+.week-plot{margin-bottom:57px}
+.week-chart .wk-summary{grid-template-columns:1.28fr 1fr 1fr}
+.week-chart .wk-summary>div+div{padding-left:9%}
+.week-chart .wk-summary strong{font-size:clamp(16px,1.8vw,25px)}
+@media(max-width:650px){
+  .week-bar .actions{flex-wrap:wrap;display:grid;grid-template-columns:1fr 1fr}
+  .week-bar .actions .btn{padding-inline:7px}
+  .week-bar select{min-width:0}
+  .energy-head .segments button{padding-inline:9px}
+  .period-tools .wk-date{flex:initial;font-size:12px}
+  .week-chart .wk-summary strong{display:block;font-size:18px;margin-bottom:3px}
+  .week-chart .wk-summary>div+div{padding-left:7px}
+  .wk-key{justify-content:space-between;gap:4px}
+  .wk-note svg{flex-shrink:0}
+  .week-plot{font-size:9px}
+  .week-table .wk-tools{width:100%}
+  .week-table .wk-tools input:not([type]){flex:1;min-width:110px}
+  .week-table .segments{width:100%}
+  .week-table .segments button{flex:1}
+}
+@media(max-width:410px){.energy-head h2{font-size:15px}.energy-head .segments button{padding-inline:6px;font-size:12px}.week-chart .wk-summary strong{font-size:16px}}

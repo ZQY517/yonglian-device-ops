@@ -68,6 +68,19 @@ def record(db,did,day,value,op,t,notify=None,recheck=False):
         raise ValueError('统计日须不晚于今天')
     start=monday(day)
     day=start.isoformat()
+    limits,base,refs=describe(db,did,start)
+    lower,upper,season=limits['lower'],limits['upper'],limits['season']
+    status='偏高' if value>upper else '偏低' if value<lower else '正常'
+    prev=db.execute('SELECT 1 FROM weekly WHERE device_id=? AND day=? LIMIT 1',(did,day)).fetchone()
+    key=s.add(db,'weekly',device_id=did,group_id=d['group_id'],day=day,value=value,operator=op,time=t,
+              status=status,baseline=base,refs=refs,**limits)
+    action='按新基准复算' if recheck else '修正周能耗' if prev else '录入周能耗'
+    s.log(db,'weekly',key,action,f"{day} 至 {start+timedelta(days=6)} · {value:g} kWh · {season} · {status}",op,t)
+    s.evaluate(db,KIND,did,d['group_id'],day,value,base,upper,refs,status=='偏高',op,t,notify,limits)
+    return s.get(db,'weekly',key)
+
+def describe(db,did,start):
+    day=start.isoformat()
     rules=s.rows(db,'SELECT * FROM week_rules WHERE device_id=? ORDER BY id',did)
     if not rules:
         raise ValueError('请先设置冬夏季周能耗基准')
@@ -82,16 +95,7 @@ def record(db,did,day,value,op,t,notify=None,recheck=False):
       SELECT MAX(id) FROM weekly WHERE device_id=? AND day>=? AND day<? GROUP BY day)
       AND status='正常' AND season=? AND rule_id=?""",did,(start-timedelta(weeks=4)).isoformat(),day,season,selected['id'])
     base=round(median(r['value'] for r in samples) if samples else (lower+upper)/2,3)
-    refs=len(samples)
-    status='偏高' if value>upper else '偏低' if value<lower else '正常'
-    prev=db.execute('SELECT 1 FROM weekly WHERE device_id=? AND day=? LIMIT 1',(did,day)).fetchone()
-    limits=dict(lower=lower,upper=upper,rule_id=selected['id'],season=season)
-    key=s.add(db,'weekly',device_id=did,group_id=d['group_id'],day=day,value=value,operator=op,time=t,
-              status=status,baseline=base,refs=refs,**limits)
-    action='按新基准复算' if recheck else '修正周能耗' if prev else '录入周能耗'
-    s.log(db,'weekly',key,action,f"{day} 至 {start+timedelta(days=6)} · {value:g} kWh · {season} · {status}",op,t)
-    s.evaluate(db,KIND,did,d['group_id'],day,value,base,upper,refs,status=='偏高',op,t,notify,limits)
-    return s.get(db,'weekly',key)
+    return dict(lower=lower,upper=upper,rule_id=selected['id'],season=season),base,len(samples)
 
 def sample(db):
     d=db.execute("SELECT id FROM devices WHERE code='PWB-001' AND retired=0").fetchone()

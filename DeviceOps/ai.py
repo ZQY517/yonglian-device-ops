@@ -81,14 +81,14 @@ def query_plan(data, tool=None):
     if match:
         num = match[1].replace("两", "二")
         limit = int(num[:5]) if num.isdigit() else "一二三四五六七八九十".index(num) + 1
-    return dict(sources=list(dict.fromkeys(sources)), method="model" if model else "local", start=start, end=end,
+    return dict(sources=list(dict.fromkeys(sources)), question=q, method="model" if model else "local", start=start, end=end,
                 limit=min(14, max(1, limit)) if type(limit) is int else 0,
                 own_only=bool(re.search("本机|这台|单机|逐台", q) and not re.search("同组|整组", q)),
                 open_only=tool.get("open_only") is True or bool(re.search("未结|未完|待处理|待修|未闭环|待检修", q)))
 
 
 def device_meta(db, did, aid):
-    d = s.device(db, did)
+    d = s.get(db, "devices", did)
     gid = d["group_id"]
     group = s.get(db, "groups_", gid)
     name = s.get(db, "types", group["type_id"])["name"]
@@ -97,7 +97,7 @@ def device_meta(db, did, aid):
     focus = s.get(db, "alerts", aid) if aid else None
     if focus and not (focus["device_id"] == did or (focus["device_id"] is None and focus["group_id"] == gid)):
         raise ValueError("关联告警与设备不匹配，请重新选择设备。")
-    return d, focus, f"{name} · 设备 #{did} · 分组 #{gid}"
+    return d, focus, f"{name} · 设备 #{did} · 分组 #{gid}" + (" · 已退役，仅复盘历史" if d["retired"] else "")
 
 
 def facts_for(db, did, aid, plan):
@@ -120,9 +120,9 @@ def facts_for(db, did, aid, plan):
         base = (f"{scope(r)} #{r['id']} {r['kind']} · {r['day']} · {r.get('metric') or ''} {r['value']:g} {unit}，"
                 f"基线 {r['baseline']:g} {unit}，触发条件 {sign} {r['threshold']:g} {unit} · {r['status']}{review}")
         if r.get("source") == "演示补录" and r["kind"] == "巡检告警":
-            return (base + f" · 演示补录 · 异常巡检 #{r['inspection_id']} · 历史原因 {r['cause']} · {r['resolution']}"
+            return (base + f" · 演示补录 · {r.get('fault_type') or ''} · 异常巡检 #{r['inspection_id']} · 历史原因 {r['cause']} · {r['resolution']}"
                     f" · 复测 #{r['recheck_id']} {r['handled_at'][:16].replace('T', ' ')}")
-        return base + (" · 处理时间 " + r["handled_at"][:16].replace("T", " ") if r.get("handled_at") else "")
+        return base + (" · 演示补录" if r.get("source") == "演示补录" else "") + (" · 处理时间 " + r["handled_at"][:16].replace("T", " ") if r.get("handled_at") else "")
 
     if focus:
         queried.append("关联告警")
@@ -174,7 +174,11 @@ def facts_for(db, did, aid, plan):
                 counts.append(("未结" if pending else "") + f"{label} 本机 {own} 条" +
                               ("" if plan.get("own_only") else f"，同组 {len(records)-own} 条"))
                 if key in ("inspections", "alerts"):
-                    records.sort(key=lambda r: r["device_id"] is None)
+                    def rank(r):
+                        if r["device_id"] is None:
+                            return 2
+                        return 0 if any(v and v in plan.get("question","") for v in (r.get("metric"), r.get("fault_type"))) else 1
+                    records.sort(key=rank)
             for r in [x for x in records if key != "alerts" or x["id"] != aid][:n]:
                 stamp = r["time"][:16].replace("T", " ")
                 if key == "alerts":

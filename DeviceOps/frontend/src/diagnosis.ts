@@ -19,7 +19,7 @@ export type Report={causes:Cause[],safe:string,checks:string[],close:string}
 
 const symptomPattern=/异响|响声|噪声|刮擦|撞击|啸叫|哐当|碎石声|摩擦声|发热|温升异常|温度异常|过热|流量下降|不出水|振动|跳闸|故障排查|能耗偏高|无法启动|不运行|异常停机/
 export const wantsReport=(text:string)=>/五步(?:诊断)?报告|诊断报告|五步诊断|出具报告|生成报告|更新报告/.test(text)
-export const isSymptom=(text:string)=>symptomPattern.test(text)||wantsReport(text)
+export const isSymptom=(text:string)=>wantsReport(text)||(!/^请分析告警 #|^上次.*告警/.test(text)&&symptomPattern.test(text))
 export function reportInputs(previous:string[],question:string,priorReport?:string[]){
  // A correction reuses only the prior observations, never intervening database questions or model guesses.
  if(priorReport){

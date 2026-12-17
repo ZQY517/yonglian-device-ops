@@ -19,13 +19,13 @@ export function Kind({kind}:{kind:string}){
   return <div className="kind"><span className={'ic '+['red','orange','purple','blue','orange'][idx]}><Icon size={16}/></span>{kind}</div>
 }
 export function Reason({a}:{a:Alert}){
-  if(a.kind==='巡检告警')return <>{a.metric} <b className="danger">{num(a.value)} {a.unit}</b>，超出示例上限 {num(a.threshold)} {a.unit}</>
+  if(a.kind==='巡检告警')return <>{a.fault_type&&<b>{a.fault_type} · </b>}{a.metric} <b className="danger">{num(a.value)} {a.unit}</b>，超出示例上限 {num(a.threshold)} {a.unit}</>
   if(a.kind===kinds[3])return <>{a.season}周用电 {num(a.value)} kWh，<b className="danger">{a.value>a.threshold?'超上限':'低于下限'} {num(Math.abs(a.value-a.threshold))} kWh</b></>
   if(a.kind===kinds[0])return <>耗损率 <b className="danger">{num(a.value)}%</b>，达到 {a.threshold}% 阈值</>
   return <>{a.device_id?'用电量':'组均值'} {num(a.value)} kWh，{a.baseline?<><span>超出基线 </span><b className="danger">{rate(a.value-a.baseline,a.baseline)}</b></>:<b className="danger">高于零基线</b>}</>
 }
 export function AlertTable({c,items,brief=false}:{c:Ctx,items:Alert[],brief?:boolean}){
-  const {s,open}=c,{target,gl}=look(s)
+  const {s,open}=c,{target,gl,groupDevices}=look(s)
   if(!items.length)return <Empty text="当前没有匹配的告警"/>
   return <div className="table-wrap"><table className="alerts"><thead><tr>{['告警类型','设备 / 分组','异常详情','告警时间',...brief?[]:['操作员','飞书通知'],'处理状态','操作'].map(h=><th key={h}>{h}</th>)}</tr></thead>
     <tbody>{items.map(a=><tr key={a.id} onClick={()=>open({type:'告警详情',id:a.id})}>
@@ -34,7 +34,8 @@ export function AlertTable({c,items,brief=false}:{c:Ctx,items:Alert[],brief?:boo
       <td className="reason"><Reason a={a}/></td>
       <td className="time">{dt(a.time).slice(brief?5:0)}</td>
       {!brief&&<><td>{a.operator}</td><td>{a.delivery}</td></>}
-      <td><Tag value={reviewState(a)||a.status}/>{reviewState(a)&&!needsReview(a)&&<small>{a.status}</small>}</td><td><button className="link">{needsReview(a)?'复核':a.status==='待处理'?'处理':'详情'}</button></td>
+      <td><Tag value={reviewState(a)||a.status}/>{reviewState(a)&&!needsReview(a)&&<small>{a.status}</small>}</td><td><button className="link">{needsReview(a)?'复核':a.status==='待处理'?'处理':'详情'}</button>
+        {!brief&&!!(a.device_id||groupDevices(a.group_id).length)&&<button className="link alert-ask" onClick={e=>{e.stopPropagation();c.go(12,String(a.id),a.device_id||groupDevices(a.group_id)[0].id)}}>AI 问诊</button>}</td>
     </tr>)}</tbody></table></div>
 }
 

@@ -21,6 +21,7 @@ export function Tabs({items,now,set}:{items:string[],now:string,set:(v:string)=>
 export function Page({c,route}:{c:Ctx,route:Route}){
   const {s,u,open,go,refresh}=c,{group,type,gl,gn,label,groups,groupDevices,inspected,status,target}=look(s)
   const [q,search]=useState(''),[st,filter]=useState(route.filter||''),[gid,groupSet]=useState(''),[running,setRunning]=useState(''),[tid,typeSet]=useState(''),[kind,kindSet]=useState(''),[view,setView]=useState('设备级')
+  const [fault,chooseFault]=useState('')
   const groupList=<Select all="全部分组" list={s.groups.filter(g=>route.page!==1||!tid||g.type_id===Number(tid)).map(g=>[String(g.id),gn(g.id)])} value={gid} set={groupSet}/>
   const typeList=<Select all="全部类型" list={s.types.map(t=>[String(t.id),t.name])} value={tid} set={typeSet}/>
   const match=(id:number|null,g:number)=>(!gid||Number(gid)===g)&&(!tid||Number(tid)===group(g)?.type_id)&&(!q||label(id).toLowerCase().includes(q.trim().toLowerCase()))
@@ -82,8 +83,9 @@ export function Page({c,route}:{c:Ctx,route:Route}){
     </>
   }
   if(route.page===4){
-    const items=s.alerts.filter(a=>match(a.device_id,a.group_id)&&(!kind||kind===a.kind)&&(!st||(st==='未结'?a.status!=='已处理':a.status===st||reviewState(a)===st)))
-    return <section className="panel"><div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部告警类型" list={kinds} value={kind} set={kindSet}/><Select all="全部状态" list={['未结','待复核','已确认','已忽略','待处理','处理中','已处理']} value={st} set={filter}/><small>共 {items.length} 条</small></div><AlertTable c={c} items={items}/></section>
+    const faults=[...new Set(s.alerts.filter(a=>a.kind==='巡检告警').map(a=>a.fault_type||a.metric||'').filter(Boolean))].sort((a,b)=>a.localeCompare(b,'zh-CN'))
+    const items=s.alerts.filter(a=>(match(a.device_id,a.group_id)||(!gid||Number(gid)===a.group_id)&&!!q.trim()&&[a.metric,a.fault_type,a.cause].some(t=>t?.includes(q.trim())))&&(!fault||fault===(a.fault_type||a.metric))&&(!kind||kind===a.kind)&&(!st||(st==='未结'?a.status!=='已处理':a.status===st||reviewState(a)===st)))
+    return <section className="panel"><div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部告警类型" list={kinds} value={kind} set={v=>{kindSet(v);chooseFault('')}}/>{(!kind||kind==='巡检告警')&&<Select all="全部故障类型" list={faults} value={fault} set={chooseFault}/>}<Select all="全部状态" list={['未结','待复核','已确认','已忽略','待处理','处理中','已处理']} value={st} set={filter}/><small>共 {items.length} 条</small></div><AlertTable c={c} items={items}/></section>
   }
   if(route.page===5)return <section className="panel"><div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部状态" list={['待检修','待复核','待返修','已完成']} value={st} set={filter}/></div>
     <Table cols={['维修单','设备 / 分组','维修内容','关联告警','登记时间 / 人员','状态','操作']}>{s.repairs.filter(r=>match(r.device_id,r.group_id)&&(!st||r.status===st)).map(r=><tr key={r.id} onClick={()=>open({type:'维修详情',rid:r.id})}>
