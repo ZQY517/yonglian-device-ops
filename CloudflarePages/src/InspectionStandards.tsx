@@ -62,7 +62,6 @@ export function InspectionStandards({current,groupName,close}:{current:string,gr
       </>}
     </div>
     <div className="standards-footer">
-      <small>内容仅供演示参考。现场以现行规范、设备说明书和项目规程为准。</small>
       <button type="button" className="btn soft" onClick={close}>返回 {groupName}巡检</button>
     </div>
   </>

@@ -202,7 +202,6 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    {!!turns.length&&!pending&&<div className="inline wrap">{followUps.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}</div>}
    {online?.enabled&&first>=0&&!disabled&&requested<0&&<div><button className="btn soft" onClick={()=>send('根据现有描述生成五步诊断报告')}><BookOpen size={15}/>生成五步诊断报告</button></div>}
    <form className="ask-form" onSubmit={e=>{e.preventDefault();send(message)}}><input aria-label="描述现象" placeholder={pending?'正在查询和分析…':turns.length?'补充现场信息，或继续提问…':'输入问题或描述现场现象…'} value={message} onChange={e=>input(e.target.value)}/>{pending?<button type="button" className="btn" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="btn primary" disabled={disabled||!message.trim()}><Send size={15}/>发送</button>}</form>
-   <small>{standalone?'本机查询，问诊数据保留在此浏览器。':'在线问答向 AstraFlow 发送问题、最近 3 轮对话和设备摘要。报告使用本次问诊的现场描述和设备记录。请勿输入隐私或密钥。'}回写后档案可公开查看。</small>
    {warning&&<p className="risk" role="alert">{warning}</p>}
   </div>
   <div ref={bottom}/>
@@ -215,7 +214,6 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    <div><span>运行状态</span><b>{operating(s,d)}</b></div><div><span>耗损率</span><b>{d.wear==null?'未录入':d.wear+'%'}</b></div>
    <div><span>健康分</span><b>{assessment?.payload.score??'暂无'}</b></div><div><span>本机未结告警</span><b>{s.alerts.filter(a=>a.device_id===d.id&&a.status!=='已处理').length} 条</b></div>
   </div>
-  {online?.enabled&&<small>在线问诊已开放，模型按实际用量计费。</small>}
  </section>
  </div></>
 }
