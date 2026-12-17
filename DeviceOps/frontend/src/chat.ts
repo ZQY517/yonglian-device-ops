@@ -4,7 +4,7 @@ import {type Report,reportInputs} from './diagnosis'
 export type ModelStatus={enabled:boolean,model:string}
 export type Facts={time:string,device:string,method:'model'|'local',queried:string[],missing:string[],counts:string[],start:string,end:string,matched?:number,rows:{label:string,detail:string}[]}
 export type Mode='deep'|'quick'
-export const modes={deep:'深度分析',quick:'快速问答'}
+export const modes={deep:'智能分析',quick:'快速问答'}
 export type Turn={
   mode:Mode,issue?:string,report?:Report,observations?:string[],status?:number,selected?:string[],planned?:boolean,
   question:string,source?:string,facts?:Facts,queryMs?:number,model?:string,ms?:number,

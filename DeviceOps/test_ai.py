@@ -30,6 +30,7 @@ def test_consult(tmp_path, monkeypatch):
         assert len(rows["facts"]["rows"]) == 4
         assert "operator" not in str(rows)
         assert set(client.get("/api/ai/status").json()) == {"model", "enabled"}
+        assert client.get("/api/ai/status").json()["model"] == "qwen3.7-flash"
         assert ask({"question": "巡检记录"})[1]["facts"]["queried"] == ["巡检"]
         assert ask({"question": "2000-01-01的日耗电量"})[1]["facts"]["rows"] == []
         monkeypatch.setenv("ASTRAFLOW_API_KEY", "excluded")
@@ -39,6 +40,8 @@ def test_consult(tmp_path, monkeypatch):
                 assert request.full_url == "https://api.modelverse.cn/v1/chat/completions"
                 assert b"excluded" not in request.data
                 body = json.loads(request.data)
+                assert body["model"] == ai.MODEL
+                assert body["thinking"] == {"type": "disabled"}
                 assert "max_tokens" not in body
                 self.planning = "tools" in body
                 if not self.planning:
@@ -180,6 +183,7 @@ def test_generated_report(monkeypatch):
                  rows=[dict(label="巡检", detail="记录一"), dict(label="工单", detail="记录二")])
 
     def respond(system, context, thinking):
+        assert thinking == "disabled"
         assert system == ai.REPORT and context["现场描述"] == data["observations"]
         return {"answer": json.dumps(result)}
 

@@ -15,6 +15,7 @@ assert.ok(validRequest(input))
 for(const x of [{question:' '},{history:[{}]},{device_id:-1},{mode:'other'}])
   assert.ok(!validRequest({...input,...x}))
 assert.deepEqual(Object.keys(status(env)).sort(),['enabled','model'])
+assert.equal(status(env).model,'qwen3.7-flash')
 const facts=q=>deviceFacts(data,1,null,queryPlan({question:q}))
 assert.equal(facts('未结维修工单').rows.length,0)
 assert.equal(facts('工单').rows.length,1)
@@ -85,6 +86,8 @@ globalThis.fetch=async(url,init)=>{
   assert.equal(url,'https://api.modelverse.cn/v1/chat/completions')
   assert.doesNotMatch(init.body,/excluded|test-double|max_tokens/)
   const req=JSON.parse(init.body)
+  assert.equal(req.model,status(env).model)
+  assert.equal(req.thinking.type,'disabled')
   if(req.tools){
     assert.equal(req.tools[0].function.name,'query_device_records')
     return Response.json({choices:[{message:{tool_calls:[{function:{name:'query_device_records',arguments:'{"sources":["power"],"device_id":2}'}}]}}]})
@@ -162,6 +165,8 @@ try{
   }
   globalThis.fetch=async(url,init)=>{
     const body=JSON.parse(init.body)
+    assert.equal(body.model,status(env).model)
+    assert.equal(body.thinking.type,'disabled')
     assert.equal(body.response_format.type,'json_object')
     assert.equal(body.stream,true)
     assert.deepEqual(JSON.parse(body.messages[1].content).现场描述,['排污泵异响','哐当','暂无记录'])
