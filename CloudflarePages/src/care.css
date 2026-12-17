@@ -91,3 +91,12 @@
  .mobilepage .row{gap:8px}.mobilepage .row .btn{padding:0 8px;font-size:12px}
  .batch-list{grid-template-columns:1fr}
 }
+
+.device-tabs .segments{display:flex}
+.device-tabs .segments button{height:33px;padding-inline:4px;flex:1}
+.unit-log{display:grid;gap:12px}
+.unit-log>article,.unit-log>button{display:grid;text-align:left;padding:14px 15px;gap:7px;border:1px solid var(--line);border-radius:12px;background:#fff;font-size:14px;line-height:1.65;color:var(--text);overflow-wrap:anywhere}
+.unit-log>button:hover{background:#f7f9ff;border-color:#b4c5ff}
+.unit-log .between b{color:var(--dark)}
+.unit-log small{font-size:12px;color:#677994}
+.unit-log .link{justify-self:start}

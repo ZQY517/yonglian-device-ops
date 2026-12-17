@@ -14,6 +14,8 @@
 
 旧版默认台账首次升级时会保留原有设备 ID、分组、读数、维修记录和操作快照。已自行改动名称、编号、型号、位置或分组的台账跳过自动替换。
 
+在「设备台账 → 详情」切换「单机巡检」和「本机告警」。每台原始示例设备有 5 条标注「演示补录」的巡检记录和 1 条已复测关闭的巡检告警。点击「关联告警」核对指标、示例上限、异常原因、处理人和复测结果。补录不产生待办或飞书消息。 SQLite 升级到版本 4 时按原始示例台账匹配补录，保留手工记录。设置 `DEVICE_SEED=0` 时跳过示例补录。
+
 ## 每周能耗
 
 在「能耗优化」中选择设备。管理员点「设置基准」填写冬夏两季的起始月份、每周最低和最高用电量。操作员点「录入周能耗」，选择统计周内任意一天，录入整周合计（kWh）。可补录和修正，系统保留修改前后的记录。
@@ -63,4 +65,4 @@ python run.py --open
 
 ## 开发与验证
 
-后端接口文档见 [FastAPI 文档](http://127.0.0.1:8765/docs)。前端源码在 `frontend`，如需重建，进入该目录运行 `npm ci` 和 `npm run build`。后端测试可在独立 Python 环境安装 `requirements.txt`、pytest 和 httpx 后运行 `python -m pytest -q test_demo.py test_ai.py`。测试使用临时数据库和本地模拟接收端，不发送真实群消息。
+后端接口文档见 [FastAPI 文档](http://127.0.0.1:8765/docs)。前端源码在 `frontend`，如需重建，进入该目录运行 `npm ci` 和 `npm run build`。后端测试可在独立 Python 环境安装 `requirements.txt`、pytest 和 httpx 后运行 `python -m pytest -q test_demo.py test_ai.py test_inspections.py`。测试使用临时数据库和本地模拟接收端，不发送真实群消息。

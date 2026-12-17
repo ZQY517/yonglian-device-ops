@@ -25,6 +25,7 @@ import store as s
 import weekly
 import care
 import ai
+import inspection_demo
 from sample import seed, upgrade_catalog
 
 def initialize():
@@ -33,6 +34,7 @@ def initialize():
         db.executescript(s.SCHEMA)
         weekly.initialize(db)
         care.initialize(db)
+        inspection_demo.initialize(db)
     with s.session(True) as db:
         version=db.execute("PRAGMA user_version").fetchone()[0]
         if version < 3:
@@ -43,6 +45,9 @@ def initialize():
             if version < 2 and os.getenv("DEVICE_SEED","1")!="0" and db.execute("SELECT 1 FROM alerts WHERE delivery='演示数据' LIMIT 1").fetchone():
                 weekly.sample(db)
             db.execute("PRAGMA user_version=3")
+        if version < 4 and os.getenv("DEVICE_SEED","1")!="0":
+            inspection_demo.backfill(db)
+            db.execute("PRAGMA user_version=4")
 
 @asynccontextmanager
 async def lifespan(app):

@@ -3,7 +3,7 @@ import {ledger} from './read.js'
 import {latestWeeks,monday} from './src/weekly-model.js'
 
 export const labels={"weekly":"周能耗","power":"日耗电量","repairs":"维修工单","alerts":"告警","inspections":"巡检","wear":"耗损","health":"健康评估","state":"运行状态"}
-const defaults={weekly:4,power:7,health:1,state:1,wear:3}
+const defaults={weekly:4,power:7,health:1,state:1,wear:3,inspections:6,alerts:6}
 const topicPatterns={
   weekly:/周能|周用|周耗|每周|季节|基准|周.*(?:耗电|用电|电量|能耗)/,power:/日耗|日用|同类|每天|每日|功耗|今天.*电|昨天.*电|度电/,
   repairs:/工单|维修|检修|返修|修理|维保|保养/,alerts:/告警|预警|报警|未结事项/,
@@ -13,7 +13,7 @@ const topicPatterns={
 function topics(q){
   const keys=Object.keys(labels).filter(k=>topicPatterns[k].test(q))
   if(!keys.includes('weekly')&&/能耗|用电|耗电|电量/.test(q)&&!keys.includes('power'))keys.push('power','weekly')
-  if(/异响|异声|噪声|刮擦|撞击|啸叫|故障|过热|跳闸|流量下降/.test(q))keys.push('inspections','alerts','repairs','health','state')
+  if(/异响|异声|碎石声|气蚀|汽蚀|噪声|刮擦|撞击|啸叫|故障|过热|跳闸|流量下降/.test(q))keys.push('inspections','alerts','repairs','health','state')
   return [...new Set(keys)]
 }
 const date=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().startsWith(v)?v:''
@@ -23,6 +23,8 @@ export function queryPlan(input,tool,today=now().slice(0,10)){
   let sources=model?[...new Set(tool.sources)]:topics(q)
   for(const old of previous)if(!sources.length)sources=topics(old)
   if(!sources.length)sources=['state','health','alerts','repairs']
+  // Include requested sources even when tool selection omits them.
+  for(const k of ['inspections','alerts'])if((topicPatterns[k].test(q)||/异响|碎石声|故障排查|五步诊断/.test(q))&&!sources.includes(k))sources.push(k)
   const dates=(q.match(/\d{4}-\d{2}-\d{2}/g)||[]).filter(date)
   const relative=/昨天|昨日/.test(q)?dateMinus(today,1):/今天|今日/.test(q)?today:''
   const exact=dates[0]||relative
@@ -31,7 +33,7 @@ export function queryPlan(input,tool,today=now().slice(0,10)){
   const count=q.match(/(?:近|前|最近|过去)\s*(\d+|[一二三四五六七八九十两])\s*(?:个)?(?:天|日|周|次|条|张)/)?.[1]
   const n=Number(count)||(count==='两'?2:'一二三四五六七八九十'.indexOf(count)+1)
   const limit=n?Math.min(n,14):model&&Number.isInteger(tool.limit)?Math.min(14,Math.max(tool.limit,1)):0
-  return {sources,limit,start,end,open_only:/未结|未完|待处理|待修|未闭环|待检修/.test(q)||!!(model&&tool.open_only===true),method:model?'model':'local'}
+  return {sources,limit,start,end,ownOnly:/本机|这台|单机|逐台/.test(q)&&!/同组|整组/.test(q),open_only:/未结|未完|待处理|待修|未闭环|待检修/.test(q)||!!(model&&tool.open_only===true),method:model?'model':'local'}
 }
 
 // All collection names are server-owned. Device and group scope never come from a tool.
@@ -64,13 +66,21 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
   const inPeriod=day=>(!start||day>=start)&&(!end||day<=end)
   const rows=[],missing=[],queried=[],counts=[]
   const add=(label,detail)=>rows.push({label,detail})
-  const alert=r=>scope(r)+' #'+r.id+' '+r.kind+' · '+r.day+' · '+r.value+(r.kind==='耗损告警'?'%':' kWh')+'，阈值 '+r.threshold+' · '+r.status+(r.review_status?' / '+r.review_status:'')
+  const alert=r=>{
+    const unit=r.unit|| (r.kind==='耗损告警'?'%':'kWh')
+    const sign=r.kind==='耗损告警'?'≥':r.kind==='周能耗预警'&&r.value<r.threshold?'<':'>'
+    const base=scope(r)+' #'+r.id+' '+r.kind+' · '+r.day+' · '+(r.metric||'')+' '+r.value+' '+unit+
+      '，基线 '+r.baseline+' '+unit+'，触发条件 '+sign+' '+r.threshold+' '+unit+' · '+r.status+(r.review_status?' / '+r.review_status:'')
+    if(r.source==='演示补录'&&r.kind==='巡检告警')return base+' · 演示补录 · 异常巡检 #'+r.inspection_id+
+      ' · 历史原因 '+r.cause+' · '+r.resolution+' · 复测 #'+r.recheck_id+' '+r.handled_at.slice(0,16).replace('T',' ')
+    return base+(r.handled_at?' · 处理时间 '+r.handled_at.slice(0,16).replace('T',' '):'')
+  }
   if(focus){add('关联告警',alert(focus));queried.push('关联告警')}
   for(const key of sources){
     const label=labels[key]
     queried.push(label)
     const before=rows.length
-    const n=Math.min(limit||defaults[key]||4,Math.max(1,Math.floor(16/sources.length)))
+    const n=limit||defaults[key]||4
     if(key==='weekly'){
       const weeks=[...latestWeeks(db,id).values()].filter(r=>(!start||r.day>=monday(start))&&(!end||r.day<=end))
       for(const r of weeks.sort((a,b)=>b.day.localeCompare(a.day)).slice(0,n))
@@ -94,14 +104,23 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
         add(label,'档案 #'+r.id+' · '+r.time.slice(0,16).replace('T',' ')+' · '+detail)
       }
     }else{
-      const matches=sorted((db[key]||[]).filter(r=>(key==='wear'?r.device_id===id:related(r))&&inPeriod(r.day||r.time.slice(0,10))&&
+      const matches=sorted((db[key]||[]).filter(r=>(key==='wear'||plan.ownOnly?r.device_id===id:related(r))&&inPeriod(r.day||r.time.slice(0,10))&&
         (!open_only||!(key==='repairs'||key==='alerts')||r.status!==(key==='alerts'?'已处理':'已完成'))))
-      if(key==='repairs'||key==='alerts')counts.push((open_only?'未结':'')+label+' '+matches.length+' 条（含同组）')
+      if(['inspections','alerts','repairs'].includes(key)){
+        const own=matches.filter(r=>r.device_id===id).length
+        counts.push((open_only&&key!=='inspections'?'未结':'')+label+' 本机 '+own+' 条'+(plan.ownOnly?'':'，同组 '+(matches.length-own)+' 条'))
+        // Group checks cannot replace machine-specific observations.
+        if(key==='inspections'||key==='alerts')matches.sort((a,b)=>Number(!a.device_id)-Number(!b.device_id))
+      }
       for(const r of matches.filter(r=>key!=='alerts'||r.id!==focus?.id).slice(0,n)){
         const stamp=r.time.slice(0,16).replace('T',' ')
         if(key==='alerts')add(label,alert(r))
         if(key==='repairs')add(label,scope(r)+' WX-'+r.id+' · '+stamp+' · '+r.status+(r.due?' · 期限 '+r.due:'')+(r.alert_id?' · 告警 #'+r.alert_id:''))
-        if(key==='inspections')add(label,scope(r)+' #'+r.id+' · '+stamp+' · '+r.result)
+        if(key==='inspections'){
+          const info=r.source==='演示补录'?' · 演示补录 · '+r.phase+' · '+r.note:
+            r.result==='异常'?' · '+(r.note?.match(/轴承异响|低水位|异响|振动|跳闸|过热|温升|漏水|漏油|流量下降|渗漏/g)?.join('、')||'详见巡检原单'):''
+          add(label,scope(r)+' #'+r.id+' · '+stamp+' · '+r.result+info)
+        }
         if(key==='wear')add(label,'#'+r.id+' · '+stamp+' · '+r.value+'% · 阈值 70%')
       }
       if(key==='wear'&&!matches.length&&!start&&!end&&d.wear!=null)add(label,device+' · 当前耗损率 '+d.wear+'% · 阈值 70%')

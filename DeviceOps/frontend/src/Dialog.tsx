@@ -14,6 +14,7 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
   const {open,u,go,save,s,toast}=c
   const {dev,group,groups,inspected,gl,gn,label,groupDevices,type,status,target}=look(s)
   const title=m.type
+  const [recordView,selectView]=useState(m.mode==='checks'?1:m.mode==='alerts'?2:0)
   const [gid,groupSet]=useState(String(m.gid||dev(m.id)?.group_id||groups[0]?.id||''))
   const [did,devSet]=useState(String(m.id||0))
   const [base,setBase]=useState(s.origins[0]),[term,setTerm]=useState(''),[flag,setFlag]=useState('正常')
@@ -147,11 +148,40 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
     </>
     if(title==='设备详情'&&d){
       const checks=s.inspections.filter(x=>x.device_id===d!.id),last=s.wear.find(w=>w.device_id===d!.id)
-      return <>
+      const alerts=s.alerts.filter(x=>x.device_id===d!.id)
+      const tabs=['设备信息','单机巡检 '+checks.length,'本机告警 '+alerts.length]
+      const heading=<>
         <div className="between"><h2>{label(d.id)}</h2><Tag value={statuses[status(d)]}/></div>
+        <div className="device-tabs"><Tabs items={tabs} now={tabs[recordView]} set={v=>selectView(tabs.indexOf(v))}/></div>
+      </>
+      if(recordView===1)return <>{heading}
+        {!checks.length&&<Empty text="暂无单机巡检记录"/>}
+        <div className="unit-log">{checks.map(x=>{
+          const linked=alerts.find(a=>a.inspection_id===x.id||a.recheck_id===x.id)
+          return <article key={x.id}>
+            <div className="between"><b>{x.phase||'逐台排查'} · #{x.id}</b><Tag value={x.result}/></div>
+            <small>{dt(x.time)}　{x.operator}{x.source&&' · '+x.source}</small>
+            <p>{x.note||'未填写备注'}</p>
+            {linked&&<button type="button" className="link" onClick={()=>open({type:'告警详情',id:linked.id})}>关联告警 #{linked.id} · {linked.status} <ChevronRight size={14}/></button>}
+          </article>
+        })}</div>
+        {button('查看巡检历史',()=>go(6,'巡检',d.id))}
+      </>
+      if(recordView===2)return <>{heading}
+        {!alerts.length&&<Empty text="暂无本机告警"/>}
+        <div className="unit-log">{alerts.map(a=><button type="button" key={a.id} onClick={()=>open({type:'告警详情',id:a.id})}>
+          <span className="between"><b>{a.kind} · #{a.id}</b><Tag value={reviewState(a)||a.status}/></span>
+          <small>{dt(a.time)}　{a.operator}{a.source&&' · '+a.source}</small>
+          <span><Reason a={a}/></span>
+          {a.cause&&<span>排查原因　{a.cause}</span>}
+          <span className="link">查看告警详情 <ChevronRight size={14}/></span>
+        </button>)}</div>
+        {button('查看告警历史',()=>go(6,'告警',d.id))}
+      </>
+      return <>{heading}
         {info([['所属分组',gn(d.group_id)],['型号',d.model||'—'],['安装位置',d.location],['建档时间',dt(d.created)],['当前耗损率',d.wear==null?'未录入':num(d.wear)+'%'],['最近耗损录入',last&&dt(last.time)+' · '+last.operator],['最近逐台排查',checks[0]&&dt(checks[0].time)+' · '+checks[0].result]])}
         <Properties c={c} d={d}/>
-        {s.alerts.filter(a=>a.device_id===d!.id&&a.status!=='已处理').map(a=><button type="button" className="between alertbtn" key={a.id} onClick={()=>open({type:'告警详情',id:a.id})}><Kind kind={a.kind}/><Tag value={a.status}/><ChevronRight size={16}/></button>)}
+        {alerts.filter(a=>a.status!=='已处理').map(a=><button type="button" className="between alertbtn" key={a.id} onClick={()=>open({type:'告警详情',id:a.id})}><Kind kind={a.kind}/><Tag value={a.status}/><ChevronRight size={16}/></button>)}
         <div className="inline wrap">{button('操作历史',()=>go(6,'',d!.id))}{!d.retired&&button('能耗优化',()=>go(10,undefined,d!.id))}{u.role==='管理员'&&button('编辑设备',()=>open({type:'编辑设备',id:d!.id}))}{!d.retired&&button('登记维修',()=>open({type:'登记维修',id:d!.id}))}{!d.retired&&u.role==='管理员'&&button('录入耗损率',()=>open({type:'录入耗损率',id:d!.id}),true)}</div>
       </>
     }
@@ -174,6 +204,20 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
       {result}{notes(flag==='异常'?'异常情况':'备注（选填）',flag==='异常')}{submit(flag==='异常'&&!m.id?'提交并逐台排查':'提交记录')}</>
     if(title==='告警详情'&&a){
       const repair=s.repairs.find(x=>x.alert_id===a!.id)
+      if(a.kind==='巡检告警'){
+        const inspection=s.inspections.find(x=>x.id===a.inspection_id&&x.device_id===a.device_id)
+        const recheck=s.inspections.find(x=>x.id===a.recheck_id&&x.device_id===a.device_id)
+        const device=dev(a.device_id)
+        return <>
+          <div className="between"><Kind kind={a.kind}/><Tag value={a.status}/></div>
+          <h2>{target(a)}</h2>
+          <div className="alertreason"><Reason a={a}/><p>{inspection?.note.replace(/^[^。]*。/,'')}</p></div>
+          {info([['告警编号','#'+a.id+' · '+a.source],['所属分组',gl(a.group_id)],['触发巡检','#'+a.inspection_id+' · '+dt(a.time)],['巡检人',a.operator],['上次正常读数',num(a.baseline)+' '+a.unit],['触发条件',a.metric+' > '+num(a.threshold)+' '+a.unit],['排查原因',a.cause],['处理说明',recheck?.note.replace(/^[^。]*。/,'')||a.resolution],['复测记录','#'+a.recheck_id+' · '+num(recheck?.value??a.verified_value)+' '+a.unit],['复核人',a.handler+' · '+dt(a.handled_at)]])}
+          <small>历史演示数据，示例上限仅用于本次演示，不作为现场作业或判断依据。</small>
+          <div className="inline wrap">{device&&button('查看单机巡检',()=>open({type:'设备详情',id:device.id,mode:'checks'}))}
+            {device&&!device.retired&&button('AI 问诊',()=>go(12,String(a.id),device.id),true)}</div>
+        </>
+      }
       const isWeek=a.kind===kinds[3],wear=a.kind===kinds[0],unit=wear?'%':' kWh'
       return <>
         <div className="between"><Kind kind={a.kind}/><Tag value={a.status}/></div>

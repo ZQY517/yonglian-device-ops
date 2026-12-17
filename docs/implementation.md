@@ -1,6 +1,29 @@
-# 永联物业 · 能耗、问诊与健康评估交付说明
+# 永联物业 · 巡检、告警、能耗、问诊与健康评估交付说明
 
 [公开演示](https://xunwei-ops-demo.pages.dev/) · [问诊](https://xunwei-ops-demo.pages.dev/#consult/1) · [周能耗](https://xunwei-ops-demo.pages.dev/#weekly/1) · [健康档案](https://xunwei-ops-demo.pages.dev/#health/1) · [知识库](https://xunwei-ops-demo.pages.dev/#knowledge)
+
+## 单机巡检与告警
+
+1. 打开[设备台账](https://xunwei-ops-demo.pages.dev/#devices)，在 PWB-001 行点击「详情 → 单机巡检」。从「专项排查」或「整改复测」点「关联告警」，可核对当次现象、读数、上次正常值、示例上限、原因、处置及复测结果。
+2. 在「本机告警」查看这台设备的各类告警。要跨设备查询，可在[告警中心](https://xunwei-ops-demo.pages.dev/#alerts)选择「巡检告警」。在「历史查询」按设备和告警类型筛选，能看到触发和复测关闭时的记录。
+3. 在[问诊](https://xunwei-ops-demo.pages.dev/#consult/1)选择 PWB-001，问“请查本机巡检和告警，上次泵体振动超限的读数、原因、处置和复测结果分别是什么？”可对照振动 5.7 mm/s、示例上限 4.5 mm/s、复测 2.4 mm/s。
+
+48 台示例设备各补充 5 次单机巡检和 1 条已处理的巡检告警，均标注「演示补录」。两台已退役设备只保留退役前的示例。示例上限仅供演示，不可用于现场判断。
+
+### 补录范围与数据字段
+
+按演示台账补充 240 条单机巡检、48 条已处理巡检告警和 336 条操作快照。每台设备按时间依次有例行巡检、专项排查、整改复测、跟踪巡检和近期例行巡检。排污泵、变压器、消防泵、电梯和高压进线柜使用不同的检查项，共涵盖 15 项指标。组巡检保留原范围，单机记录只绑定当次受检设备。
+
+| 记录 | 字段与含义 |
+| --- | --- |
+| 单机巡检 `inspections` | `device_id`、`group_id` 定位设备和分组，`source` 标明来源，`phase` 为巡检环节，`metric`、`unit`、`value` 为指标、单位及读数，`note`、`result`、`time`、`operator` 记录现象、结果、时间和巡检人 |
+| 巡检告警 `alerts` | `source`、`metric`、`unit` 与巡检一致，`inspection_id` 指向异常巡检，`value`、`baseline`、`threshold` 为异常值、前次正常值和示例上限，`time`、`operator` 标记触发时间和巡检人 |
+| 告警复核 `alerts` | `cause`、`resolution` 为排查原因和处置说明，`recheck_id` 指向复测巡检，`verified_value` 是复测读数，`status`、`handler`、`handled_at` 记录状态、复核人和处理时间 |
+| 操作快照 | 每次巡检、告警触发及复测关闭各留一条，历史查询支持按设备与「巡检告警」筛选，JSON 和 CSV 导出保留关联编号 |
+
+补录仅用于展示历史，不修改既有手工记录、设备状态、健康评分快照或待办，也不补发飞书通知。日常人工巡检沿用原提交流程，示例上限不参与新巡检的自动判断。后续健康评估按原有规则将近 90 天内的巡检告警预填为一般告警，保存前可人工核对。
+
+问诊优先检索单机记录，标明本机或同组范围。明确询问“本机”时可只查单机数据。已处理历史用于回顾，不能据此判定当前仍有故障。
 
 ## 在线问诊与数据来源
 
@@ -109,11 +132,20 @@
 | 耗损 | max(0,人工耗损率−30) × 0.15 |
 | 能耗 | 最近统计周超出最近边界的幅度百分数 × 0.2。区间内为零，缺数据时可手工估值并备注 |
 | 时长 | max(0,累计运行小时/设计运行小时−0.5) × 20 |
-| 告警 | 近 90 天一般 × 0.5 + 较大 × 2 + 重大 × 5。预填时忽略已忽略预警，耗损 ≥90% 暂定重大，其余耗损暂定较大，能耗为一般。分级次数允许人工校正 |
+| 告警 | 近 90 天一般 × 0.5 + 较大 × 2 + 重大 × 5。预填时忽略已忽略预警，耗损 ≥90% 暂定重大，其余耗损暂定较大，能耗和巡检告警为一般。分级次数允许人工校正 |
 
 演示模板给出的四组试算分别为 98.6、78.2、56.5、49.0。评分 ≥85 常规巡检，70 至不足 85 加密巡检并提示下次维保重点检查，50 至不足 70 自动生成 7 天内处理的检修工单，低于 50 生成两条站内模拟通知并发起大修或报废评估。系统按保存时的快照执行联动。运行状态变更、维修复核和处置结论均可追溯。
 
 ## 文件清单
+
+### 单机巡检与巡检告警
+
+| 范围 | 新增 | 修改 |
+| --- | --- | --- |
+| CloudflarePages | inspection-demo.js、test-inspections.mjs | bootstrap.sql、context.js、ai.js、src/browser-store.js、README.md |
+| DeviceOps | inspection_demo.py、test_inspections.py | main.py、ai.py、README.md |
+| 两版前端 | 无 | 各自 src 目录中的 Dashboard.tsx、Dialog.tsx、Pages.tsx、data.ts、care.css |
+| 项目说明 | 无 | README.md、docs/implementation.md |
 
 ### 模型生成的五步报告
 
@@ -148,6 +180,6 @@
 
 ## 验证
 
-- 在 CloudflarePages 下执行 `npm ci`、`npm run build`、`npm run build:static`、`node test-care.mjs` 和 `node test-ai.mjs`。
-- 在 DeviceOps/frontend 下执行 `npm ci`、`npm run build`。在 DeviceOps 下安装 requirements.txt、pytest 和 httpx 后执行 `python -m pytest -q test_demo.py test_ai.py`。
+- 在 CloudflarePages 下执行 `npm ci`、`npm run build`、`npm run build:static`、`node test-care.mjs`、`node test-ai.mjs` 和 `node test-inspections.mjs`。
+- 在 DeviceOps/frontend 下执行 `npm ci`、`npm run build`。在 DeviceOps 下安装 requirements.txt、pytest 和 httpx 后执行 `python -m pytest -q test_demo.py test_ai.py test_inspections.py`。
 - 在独立测试库验证三种运行方式的追问归档、批量基准、低值标记、超限复核、知识库引用、四档试算、维修复核、模拟通知、状态持久化、二维码和 JSON/CSV 导出。公开站用两种异响描述验证模型报告，按实际调用量计费，未回写测试工单或档案。独立测试库回放模型响应，验证两次追问、快速重试、回写、证据快照和两种导出。纯静态版验证无模型时只显示记录摘要。

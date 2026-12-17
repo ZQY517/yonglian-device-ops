@@ -48,7 +48,9 @@ export function Page({c,route}:{c:Ctx,route:Route}){
         <td><Tag value={statuses[status(d)]}/></td><td><div className="inline"><button className="link">详情</button>{u.role==='管理员'&&!d.retired&&<button className="link" onClick={e=>{e.stopPropagation();open({type:'录入耗损率',id:d.id})}}>录入耗损</button>}</div></td>
       </tr>)}</Table></section>
   }
-  if(route.page===2)return <>
+  if(route.page===2){
+    const checks=s.inspections.filter(a=>!tid||a.device_id===Number(tid))
+    return <>
     <div className="notice"><ClipboardCheck size={18}/>今日已巡检 {groups.filter(g=>inspected(g.id)).length} / {groups.length} 组。扫码或选择分组，提交组巡检后可逐台排查。</div>
     <div className="groups">{groups.map(g=>{
       const r=inspected(g.id)
@@ -56,9 +58,13 @@ export function Page({c,route}:{c:Ctx,route:Route}){
         <p>在用设备 {groupDevices(g.id).length} 台　{r?dt(r.time)+' · '+r.operator:'今日尚未提交'}</p>
         <div className="actions"><button className="link" onClick={()=>go(12,'',groupDevices(g.id)[0]?.id)}>AI 问诊</button><button className="btn" onClick={()=>open({type:'巡检二维码',gid:g.id})}><QrCode size={16}/>二维码</button><button className="btn soft" onClick={()=>go(9,'',g.id)}>进入巡检 <ChevronRight size={15}/></button></div></section>
     })}</div>
-    <section className="panel"><div className="panelhead"><h2>近期巡检</h2><button className="link" onClick={()=>go(6,'巡检')}>查看全部</button></div>
-      <Table cols={['时间','分组','巡检对象','结果','备注','操作员']}>{s.inspections.slice(0,10).map(a=><tr key={a.id}><td>{dt(a.time)}</td><td>{gl(a.group_id)}</td><td>{a.device_id?label(a.device_id):'整组'}</td><td><Tag value={a.result}/></td><td className="wrap">{a.note||'—'}</td><td>{a.operator}</td></tr>)}</Table>
+    <section className="panel"><div className="toolbar"><h2>近期巡检</h2>
+      <Select all="全部巡检对象" list={s.devices.map(d=>[String(d.id),label(d.id)])} value={tid} set={typeSet}/>
+      <small>共 {checks.length} 条</small>
+      <button className="link" onClick={()=>go(6,'巡检',Number(tid)||undefined)}>查看全部</button></div>
+      <Table cols={['时间','分组','巡检对象','结果','备注','操作员']}>{checks.slice(0,10).map(a=><tr key={a.id}><td>{dt(a.time)}</td><td>{gl(a.group_id)}</td><td>{a.device_id?<button className="link" onClick={()=>open({type:'设备详情',id:a.device_id!,mode:'checks'})}>{label(a.device_id)}</button>:'整组'}{a.phase&&<small>{a.phase} · {a.source}</small>}</td><td><Tag value={a.result}/></td><td className="wrap">{a.note||'—'}</td><td>{a.operator}</td></tr>)}</Table>
     </section></>
+  }
   if(route.page===3){
     const units=view==='设备级'
     const items=s.analysis.filter(a=>Boolean(a.device_id)===units&&match(a.device_id,a.group_id)&&(!st||a.status===st))
