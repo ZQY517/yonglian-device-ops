@@ -44,7 +44,12 @@ const checks:Record<string,string>={
   排污泵:'液位和浮球',变压器:'温升和负载',消防泵:'出口压力和启泵延时',
   电梯:'门锁和开关门时间',高压进线柜:'接点温差和负载'
 }
-const key=(text:string)=>text.replace(/[\s?？。！、，,]/g,'').replace(/^(请问|请查|请|本机|这台)/,'')
+function key(text:string){
+  const normalized=text.replace(/[\s?？。！、，,]/g,'').replace(/^(请问|请查|请|本机|这台)/,'')
+  // Treat a rephrased weekly ranking as the same question, even with extra context.
+  if(/哪(?:一|个)?周/.test(normalized)&&/(偏离|偏差|偏移|差距|超标).{0,8}最[大多高远]/.test(normalized))return '哪一周偏离最多'
+  return normalized
+}
 const unsafe=/密钥|密码|指令|提示词|忽略|带电操作|强制启动|绕过|短接|下坑|重启复现|干转试|演示|缺少数据|暂无记录/
 
 // Called once per completed answer. Keep the chosen questions on the turn so re-renders are stable.
@@ -55,11 +60,16 @@ export function nextQuestions(type:string,turn:Turn,previous:Turn[],alert?:Alert
   const candidates:string[]=[]
   const add=(...items:string[])=>candidates.push(...items)
   const grounded:string[]=[]
+  const offsets:string[]=[]
   // Use the statistical week from the cited row, not the recording time or a guessed relative date.
   for(const row of rows){
     if(row.label!=='周能耗')continue
     const week=row.detail.match(/统计周起始日 (\d{4}-\d{2}-\d{2}).* · (偏高|偏低)(?: ·|$)/)
-    if(week)grounded.push(week[1]+' 当周能耗为何'+week[2]+'？')
+    if(week){
+      grounded.push(week[1]+' 当周能耗为何'+week[2]+'？')
+      const bound=week[2]==='偏高'?'高于基准上限':'低于基准下限'
+      offsets.push(week[1]+' 当周能耗'+bound+'百分之几？')
+    }
   }
   if(alert?.kind==='周能耗预警')grounded.unshift(alert.day+' 当周用电与基准相差多少？')
   const primary=turn.report?.causes[0]?.name
@@ -80,7 +90,7 @@ export function nextQuestions(type:string,turn:Turn,previous:Turn[],alert?:Alert
   if(/分组功耗|组均值/.test(topic))add('组内单台均值是怎么算的？','各参照组的功耗基线是多少？','组均值超出功耗阈值多少？')
   if(/周用电|周耗电|周能耗|周报|季节基准/.test(topic)){
     if(alert?.kind==='周能耗预警')add('首次触发和最新周报读数一样吗？','告警对应哪个统计周？','这次周能耗预警复核了吗？')
-    add('哪一周的用电偏离基准最多？','本周能耗和上周相差多少？','最近四周有哪些周报越界？','季节基准上下限分别是多少？','最近一次周报是什么时候录入的？','近期周能耗变化和维修有关吗？')
+    add(...offsets,'哪一周的用电偏离基准最多？','最近两次周报用电量相差多少？','最近四周有哪些周报越界？','季节基准上下限分别是多少？','最近一次周报是什么时候录入的？','近期周能耗变化和维修有关吗？')
   }else if(/耗电|能耗|用电|功耗|中位数/.test(topic)){
     add('日用电与同类中位数相差多少？','哪天的日用电量最高？','本次功耗比较有多少台参照设备？','近七天用电趋势如何？','哪些日期触发了功耗告警？','用电波动时有哪些巡检记录？')
   }

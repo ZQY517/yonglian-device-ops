@@ -34,6 +34,14 @@ const dated=nextQuestions('排污泵',{...energy,suggestions:['上周能耗为�
   facts:{rows:[{label:'周能耗',detail:'#3 · 统计周起始日 2026-11-23 · 最新记录时间 2026-11-29 · 254 kWh · 冬季 170–230 kWh · 偏高'}]}},[])
 assert.match(dated[0],/2026-11-23 当周能耗为何偏高/)
 assert.doesNotMatch(dated.join(' '),/上周能耗为何偏高|逾期|11-29/)
+const ranking=nextQuestions('排污泵',{question:'对比最近四周能耗与季节基准，哪一周偏离最多？',
+  suggestions:['哪周用电偏差最大？'],facts:{rows:[
+    {label:'周能耗',detail:'统计周起始日 2026-11-23 · 254 kWh · 冬季 170–230 kWh · 偏高'},
+    {label:'周能耗',detail:'统计周起始日 2026-12-14 · 145 kWh · 冬季 170–230 kWh · 偏低'}
+  ]}},[])
+assert.equal(ranking.length,3)
+assert.doesNotMatch(ranking.join(' '),/哪一?周/)
+assert.match(ranking[2],/2026-11-23 .*高于基准上限百分之几/)
 const prior={question:'上次巡检结果？',suggestions:generated}
 const repeated=nextQuestions('排污泵',{question:generated[0],suggestions:[...generated,'上次巡检结果?','电梯维修了吗？']},[prior])
 assert.equal(new Set(repeated).size,3)
