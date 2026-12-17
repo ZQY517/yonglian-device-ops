@@ -21,6 +21,7 @@ export type State={
 }
 export const num=(v:number|null|undefined,p=2)=>v==null?'—':v.toLocaleString('zh-CN',{maximumFractionDigits:p})
 export const dt=(s?:string)=>s?s.slice(0,16).replace('T',' '):'—'
+export const deliveryLabel=(a:Alert)=>a.delivery==='演示数据'||!a.delivery?'未配置':a.delivery
 export const rate=(n:number,t:number)=>t?num(100*n/t,1)+'%':'—'
 export const kinds=['耗损告警','设备功耗','分组功耗','周能耗预警','巡检告警']
 export const statuses=['无待办','待排查','维修中','已退役']

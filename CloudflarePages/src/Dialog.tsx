@@ -1,6 +1,6 @@
 import {useState, type ReactNode, type FormEvent} from 'react'
 import {X,Search,Copy,Download,ChevronRight,ExternalLink} from 'lucide-react'
-import {type Ctx,type Modal,type User,dt,num,look,kinds,statuses} from './data'
+import {type Ctx,type Modal,type User,dt,num,look,kinds,statuses,deliveryLabel} from './data'
 import {Kind,Tag,Empty,Reason} from './Dashboard'
 import {StateForm,Properties} from './Health'
 import {Experience} from './Advice'
@@ -240,7 +240,7 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
         <h2>{target(a)}</h2>
         <div className="alertreason"><Reason a={a}/><p>{wear?'请安排维修或评估退役。':'检查负载、运行时长及设备状态。'}{!a.is_above&&' 此次异常已解除。'}</p></div>
         {info([['告警编号','#'+a.id],[isWeek?'统计周':'统计日',isWeek?a.day+' 至 '+shift(a.day,6):a.day],['所属分组',gl(a.group_id)],['当前值',num(a.value,4)+unit],[isWeek?'触发时动态基线':wear?'固定基线':'参照中位数',num(a.baseline,4)+unit],['触发条件',(isWeek&&a.value<a.threshold?'< ':wear?'≥ ':'> ')+num(a.threshold,4)+unit+(wear||isWeek?'':'（基线 +20%）')],
-          ...(isWeek?[[a.season+'范围',num(a.lower)+' – '+num(a.upper)+' kWh'] as [string,string]]:!wear?[['参照数量',a.refs+(a.device_id?' 台':' 组')] as [string,string]]:[]),['触发时间',dt(a.time)],['操作员',a.operator],['飞书通知',a.delivery],
+          ...(isWeek?[[a.season+'范围',num(a.lower)+' – '+num(a.upper)+' kWh'] as [string,string]]:!wear?[['参照数量',a.refs+(a.device_id?' 台':' 组')] as [string,string]]:[]),['触发时间',dt(a.time)],['操作员',a.operator],['飞书通知',deliveryLabel(a)],
           ...(a.resolution?[['处理说明',a.resolution],['处理人',a.handler+' · '+dt(a.handled_at)]] as [string,string][]:[])])}
         {!!(a.device_id||groupDevices(a.group_id).length)&&button('AI 问诊',()=>go(12,String(a!.id),a!.device_id||groupDevices(a!.group_id)[0]?.id))}
         {isWeek&&reviewState(a)&&<div className="notice">预警复核 · {reviewState(a)}　{a.reviewer&&a.reviewer+' · '+dt(a.reviewed_at)+' · '+a.review_note}</div>}

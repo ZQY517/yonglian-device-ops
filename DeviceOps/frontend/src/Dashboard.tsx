@@ -1,6 +1,6 @@
 import {useState,useId} from 'react'
 import {ArrowDownRight, ArrowUpRight, ArrowRight, ChevronRight, Gauge, Zap, Layers3, Inbox, ChartSpline, ClipboardCheck} from 'lucide-react'
-import {type Alert, type State,type Ctx,look,num,dt,rate,kinds,colors,statuses} from './data'
+import {type Alert, type State,type Ctx,look,num,dt,rate,kinds,colors,statuses,deliveryLabel} from './data'
 import {reviewState,needsReview} from './model'
 import {alertDetail} from './questions'
 import {Art} from './Art'
@@ -32,7 +32,7 @@ export function AlertTable({c,items,brief=false}:{c:Ctx,items:Alert[],brief?:boo
       <td className="target">{target(a)}{!brief&&a.device_id&&<small>{gl(a.group_id)}</small>}</td>
       <td className="reason"><Reason a={a}/></td>
       <td className="time">{dt(a.time).slice(brief?5:0)}</td>
-      {!brief&&<><td>{a.operator}</td><td>{a.delivery}</td></>}
+      {!brief&&<><td>{a.operator}</td><td>{deliveryLabel(a)}</td></>}
       <td><Tag value={reviewState(a)||a.status}/>{reviewState(a)&&!needsReview(a)&&<small>{a.status}</small>}</td><td><button className="link">{needsReview(a)?'复核':a.status==='待处理'?'处理':'详情'}</button>
         {!brief&&!!(a.device_id||groupDevices(a.group_id).length)&&<button className="link alert-ask" onClick={e=>{e.stopPropagation();c.go(12,String(a.id),a.device_id||groupDevices(a.group_id)[0].id)}}>AI 问诊</button>}</td>
     </tr>)}</tbody></table></div>
