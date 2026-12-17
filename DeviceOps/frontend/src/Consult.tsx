@@ -177,7 +177,6 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
     <p>可以询问用电趋势、未结告警和维修进度，也可以描述现场现象，逐步排查故障。</p>
     <div className="inline"><Database size={15}/>每次提问都会查询当前设备的运行记录</div>
   </div>}
-  <small className="ai-guidance">仅描述已观察到的现象。禁止为复现故障重启设备，检修前请由专业人员停机隔离、断电挂牌上锁。遇险先执行应急预案。</small>
   {turns.map((t,i)=><div className="exchange" key={i}><div className="speech person">{t.question}</div>
     {i===first&&<div className="classify">{ask.category}　/　{ask.type}　·　{ask.symptom}</div>}
     <Trace turn={t} device={name} index={i}/>
