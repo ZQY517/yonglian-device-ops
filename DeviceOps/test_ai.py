@@ -44,6 +44,9 @@ def test_consult(tmp_path, monkeypatch):
                 if not self.planning:
                     assert "response_format" not in body
                     prompt = body["messages"][0]["content"]
+                    context = json.loads(body["messages"][1]["content"])
+                    assert "未查到" not in context
+                    assert context["设备记录"] and "演示" not in str(context["设备记录"])
                     assert all(tag not in prompt for tag in ("严格分四行", "【结论】", "【待核实】"))
                 return self
 
@@ -106,6 +109,18 @@ def test_alert_trigger_and_weekly_revision(tmp_path, monkeypatch):
         assert "待复核" in details and "首次触发读数 77 kWh" in details and "18:01:27，修正后读数 145 kWh" in details
         assert any("最新记录时间" in r["detail"] and "18:01:27" in r["detail"] for r in records)
         assert query("告警是 2000-01-01 09:30 触发的吗？")[0]["detail"] == details
+
+
+def test_partial_assessment(tmp_path, monkeypatch):
+    monkeypatch.setattr(s, "DB", tmp_path / "assessment.sqlite3")
+    monkeypatch.setenv("DEVICE_SEED", "1")
+    monkeypatch.delenv("FEISHU_WEBHOOK", raising=False)
+    with TestClient(app), s.session(True) as db:
+        assessment = dict(score=82, grade="关注", values=[None, None, 320, None, None, None, None, "", 0])
+        s.add(db, "care", event="健康评估", device_id=1, group_id=1, detail="关注", operator="张工",
+              payload=json.dumps(assessment), time=s.now())
+        facts = ai.facts_for(db, 1, None, ai.query_plan({"question": "健康评估"}))
+        assert facts["rows"][0]["detail"].endswith("82 分 · 关注 · 累计 320 h · 振动 0 mm/s")
 
 
 def test_freeform_answer(monkeypatch):

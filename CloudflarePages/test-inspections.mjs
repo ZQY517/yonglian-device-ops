@@ -66,9 +66,11 @@ for(const d of db.devices){
   assert.ok(facts.rows.every(r=>r.detail.startsWith('本机')))
   assert.ok(facts.rows.some(r=>r.detail.includes(a.cause)&&r.detail.includes(a.unit)))
   assert.ok(facts.rows.some(r=>r.detail.includes(trigger.note)))
+  assert.ok(facts.rows.some(r=>r.detail.includes('预置历史样本')))
+  assert.ok(facts.rows.every(r=>!r.detail.includes('演示')))
   assert.ok(!JSON.stringify(facts).includes('原始记录'))
   const pending=deviceFacts(db,d.id,null,queryPlan({question:'本机未结告警'}))
-  assert.ok(!pending.rows.some(r=>r.detail.includes('演示补录')))
+  assert.ok(!pending.rows.some(r=>r.detail.includes(a.cause)))
 }
 for(const k of ['inspections','alerts']){
   const csv=query(db,'export',new URLSearchParams({table:k,fmt:'csv'}))

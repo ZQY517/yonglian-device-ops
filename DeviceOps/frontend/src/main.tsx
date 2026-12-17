@@ -1,5 +1,6 @@
 import {useEffect,useRef,useState} from 'react'
 import {createRoot} from 'react-dom/client'
+import {displayState} from './display'
 import {LayoutDashboard,Boxes,ClipboardCheck,ChartNoAxesCombined,Bell, Wrench, History, Download, Settings, PanelLeft, Search,ChevronDown, CalendarDays,Plus, QrCode,RefreshCw, Gauge,Zap,ScanLine, CircleHelp, Menu, CheckCircle2} from 'lucide-react'
 import {api,look,pages,type State,type User,type Modal,type Ctx,type Route} from './data'
 import {WeeklyPage} from './Weekly'
@@ -36,7 +37,7 @@ function App(){
     const request=++req.current
     try{
       const state=await api<State>('state'+(selected.current?'?day='+selected.current:''))
-      if(request===req.current){markLegacy(!state.care);set({...state,care:state.care||[]});fail(false)}
+      if(request===req.current){markLegacy(!state.care);set(displayState(state));fail(false)}
     }catch{fail(true)}
   }
   function go(page:number,filter?:string,id?:number){

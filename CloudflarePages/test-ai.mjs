@@ -21,6 +21,16 @@ assert.equal(facts('工单').rows.length,1)
 assert.equal(facts('2026-12-06日耗电量').rows.length,0)
 assert.equal(facts('2026-12-07日耗电量').rows.length,1)
 assert.equal(facts('巡检').rows[0].label,'巡检')
+const partial=facts('2026-12-07的日耗电和未结维修工单')
+assert.deepEqual(partial.rows.map(r=>r.label),['日耗电量'])
+assert.deepEqual(partial.counts,[])
+assert.match(partial.rows[0].detail,/14 kWh$/)
+assert.doesNotMatch(partial.rows[0].detail,/样本不足|演示/)
+const assessment={id:1,device_id:1,time:'2026-12-07',event:'健康评估',
+  payload:{score:82,grade:'关注',values:[null,null,320,null,null,null,null,'',0]}}
+const health=deviceFacts({...data,care:[assessment]},1,null,queryPlan({question:'健康评估'})).rows[0].detail
+assert.match(health,/82 分 · 关注 · 累计 320 h · 振动 0 mm\/s$/)
+assert.doesNotMatch(health,/轴承温度|额定电流|undefined|null/)
 // A corrected reading keeps the original trigger, even if the week started days earlier.
 const low={id:91,device_id:1,group_id:1,kind:'周能耗预警',day:'2025-11-03',time:'2025-11-06T08:21:13+08:00',
   status:'待处理',value:155,baseline:200,threshold:170,lower:170,upper:230,season:'冬季'}
@@ -82,7 +92,10 @@ globalThis.fetch=async(url,init)=>{
   assert.equal(req.response_format,undefined)
   assert.doesNotMatch(req.messages[0].content,/严格分四行|【结论】|【待核实】/)
   assert.match(init.body,new RegExp(data.power.at(-1).value+' kWh'))
-  assert.match(init.body,/样本不足/)
+  const context=JSON.parse(req.messages[1].content)
+  assert.ok(context.设备记录.length)
+  assert.ok(!('未查到' in context))
+  assert.doesNotMatch(req.messages[1].content,/样本不足|演示/)
   assert.doesNotMatch(init.body,/WX-3/)
   return Response.json(reply('<think>excluded</think>能耗 [1]。'))
 }
@@ -108,7 +121,7 @@ try{
   assert.match(events.at(-1).facts.rows[0].detail,/14 kWh/)
   for(let n=0;n<55;n++)assert.ok((await run(env,'quick')).at(-1).answer)
   assert.equal(calls,59)
-  const paragraphs='最近一次读数为 42 kWh [1]。\n\n同日参照样本不足，暂时无法判断是否异常。'
+  const paragraphs='最近一次读数为 42 kWh [1]。\n\n要继续查看这台设备的周用电量吗？'
   globalThis.fetch=async()=>Response.json(reply(paragraphs))
   const natural=(await run(env,'quick')).at(-1)
   assert.equal(natural.answer,paragraphs)

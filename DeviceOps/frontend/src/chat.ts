@@ -16,7 +16,7 @@ export const reportIssues:Record<string,string>={
   dryRun:'报告中存在泵类干转风险，已拦截，请由专业人员核实',safety:'缺少完整的断电隔离和验电要求',confined:'有限空间作业的安全要求不完整',steps:'排查步骤不完整',closure:'试运行、工单或健康档案的闭环要求不完整'
 }
 export const reasons:Record<string,string>={
-  report:'模型报告未通过完整性或安全检查，未展示不完整的诊断',database:'本次未能读取运行库',missing:'查询范围内没有匹配的记录',static:'纯静态版仅在本机查询',disabled:'本站暂未启用在线模型',
+  report:'模型报告未通过完整性或安全检查，未展示不完整的诊断',database:'本次未能读取运行库',static:'纯静态版仅在本机查询',disabled:'本站暂未启用在线模型',
   balance:'模型平台可用余额不足',parameters:'模型未接受本轮请求',model:'当前模型暂不可用',
   auth:'模型授权未通过，请管理员检查密钥或权限',provider:'模型服务暂时不可用',
   overload:'模型服务繁忙或额度不足',empty:'模型没有返回可展示的正文',
@@ -26,10 +26,10 @@ export const reasons:Record<string,string>={
 }
 export const canRetry=(reason?:string)=>!!reason&&['report','cancelled','truncated','timeout','empty','format','interrupted','provider','overload','offline','database'].includes(reason)
 export function localAnswer(f:Facts){
-  if(!f.rows.length)return '没有与本次问题匹配的录入记录。请核对设备、统计日期或补录数据。'
+  if(!f.rows.length)return '请确认要查询的设备和日期，或补充一个现场现象。'
   const lines=f.rows.slice(0,5).map((r,i)=>'['+(i+1)+'] '+r.label+'　'+r.detail)
   if(f.rows.length>5)lines.push('其余记录可在本轮查询结果中查看。')
-  return lines.join('\n')+'\n仅依据已录入记录，现场情况需由专业人员复核。'
+  return lines.join('\n')
 }
 
 export async function askDevice(device_id:number,alert_id:number|undefined,turns:Turn[],question:string,mode:Mode,

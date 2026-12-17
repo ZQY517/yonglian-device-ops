@@ -41,30 +41,35 @@ function Trace({turn:t,device,index}:{turn:Turn,device:string,index:number}){
  const f=t.facts
  const cited=!!f&&f.matched!==undefined
  const count=f?.matched??f?.rows.length??0
+ const sources=f?.queried.filter(label=>!f.missing.includes(label))||[]
+ const summary=()=>{
+   if(!t.model)return t.planned?'未生成在线答复':'本地查询'
+   if(t.reason)return t.observations?'本轮未生成报告':'本轮使用本地摘要'
+   return f?.rows.length?'模型引用 '+f.rows.length+' 条':'分析完成'
+ }
  const seconds=t.ms==null?'':t.ms<1000?t.ms+' ms':(t.ms/1000).toFixed(1)+' 秒'
  return <div className="ai-trace" id={'diagnostic-'+index} aria-live="polite">
    <div className="ai-steps">
     <strong className="inline">{pending?<LoaderCircle className="ai-spin" size={14}/>:<Activity size={15}/>}调用过程</strong>
     {t.planned&&<span>{t.stage==='plan'?'AstraFlow 正在选择查询范围…':f?.method==='model'?'模型已选择数据源':'按问题检索'}</span>}
-    {t.stage!=='plan'&&<span>{f?t.source+' · 查到 '+count+' 条':pending?'正在查询'+(t.selected?.join('、')||'设备运行库')+'…':'未能获取记录'}</span>}
+    {t.stage!=='plan'&&<span>{f?count?t.source+' · 查到 '+count+' 条':'查询完成':pending?'正在查询'+(t.selected?.join('、')||'设备运行库')+'…':'未能获取记录'}</span>}
     {t.stage==='records'&&<span>已读取查询结果</span>}
     {t.stage==='model'&&<span>{t.observations?'正在生成五步诊断报告 · ':''}<ModelWait mode={t.mode}/></span>}
-    {t.stage==='done'&&<span>{t.model?t.reason?t.observations?'本轮未生成报告':'本轮使用本地摘要':'模型引用 '+f?.rows.length+' 条':t.planned?'未生成在线答复':'本地查询'}</span>}
+    {!pending&&t.reason!=='missing'&&<span>{summary()}</span>}
     {seconds&&<span>{seconds}</span>}
    </div>
-   {f&&<div className="ai-query">
-    <div>{f.method==='model'?'模型查库':'按问题查询'}　{f.queried.join('、')}{(f.start||f.end)&&' · '+(f.start||'最早')+' 至 '+(f.end||'最新')}</div>
+   {f&&sources.length>0&&<div className="ai-query">
+    <div>{f.method==='model'?'模型查库':'按问题查询'}　{sources.join('、')}{(f.start||f.end)&&' · '+(f.start||'最早')+' 至 '+(f.end||'最新')}</div>
     {f.counts.length>0&&<div>{f.counts.join('，')}</div>}
-    {f.missing.length>0&&<div>未查到记录　{f.missing.join('、')}</div>}
-    {cited&&!f.rows.length&&<div>模型未标注有效的本轮记录编号，请人工核实。</div>}
+    {cited&&count>0&&!f.rows.length&&<div>本次判断请结合原始记录人工复核。</div>}
    </div>}
    {t.facts&&t.facts.rows.length>0&&<details ref={evidence} className="ai-proof">
      <summary>{cited?'查看分析依据':'查看查询记录'} · {t.facts.rows.length} 条 <small>　{dt(t.facts.time)} · 北京时间</small></summary>
      <div className="ai-cites">{t.facts.rows.map((r,i)=><div key={r.label+'-'+i+'-'+r.detail} className={selected===i+1?'ai-active':''}><b>[{i+1}] {r.label}</b><span>{r.detail}</span></div>)}</div>
      <small>{t.facts.device}　·　查询用时 {t.queryMs} ms{cited?'　·　只列出本轮回答实际引用的记录':''}</small>
    </details>}
-   {t.reason&&<small className="ai-reason">{(t.issue&&reportIssues[t.issue])||reasons[t.reason]||reasons.offline}{t.status?'（HTTP '+t.status+'）':''}。</small>}
-   {t.answer&&<div className="ai-answer"><strong className="inline"><Bot size={17}/>{t.reason?'运行记录摘要 · 本地规则':modes[t.mode]+' · '+t.model}</strong>
+   {t.reason&&t.reason!=='missing'&&<small className="ai-reason">{(t.issue&&reportIssues[t.issue])||reasons[t.reason]||reasons.offline}{t.status?'（HTTP '+t.status+'）':''}。</small>}
+   {t.answer&&<div className="ai-answer"><strong className="inline"><Bot size={17}/>{t.reason&&!count?'巡检问诊助手':t.reason?'运行记录摘要 · 本地规则':modes[t.mode]+' · '+t.model}</strong>
     <div className="ai-line">{render(t.answer)}</div>
    </div>}
    {t.report&&<section className="report">
@@ -200,7 +205,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
          <span className="alert-cause"><span><Reason a={a}/></span><ArrowUpRight size={16}/></span>
        </button>)}
      </div>
-   </div>:<small>这台设备暂无告警，可直接输入问题。</small>)}
+   </div>:<small>可直接输入设备问题。</small>)}
    {!!turns.length&&!pending&&<div className="inline wrap">{followUps.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}</div>}
    {online?.enabled&&first>=0&&!disabled&&requested<0&&<div><button className="btn soft" onClick={()=>send('根据现有描述生成五步诊断报告')}><BookOpen size={15}/>生成五步诊断报告</button></div>}
    <form className="ask-form" onSubmit={e=>{e.preventDefault();send(message)}}><input aria-label="描述现象" placeholder={pending?'正在查询和分析…':turns.length?'补充现场信息，或继续提问…':'输入问题或描述现场现象…'} value={message} onChange={e=>input(e.target.value)}/>{pending?<button type="button" className="btn" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="btn primary" disabled={disabled||!message.trim()}><Send size={15}/>发送</button>}</form>

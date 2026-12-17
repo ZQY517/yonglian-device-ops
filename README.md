@@ -1,10 +1,10 @@
 # 连峰物业设备全生命周期数智化平台
 
-[在线演示](https://xunwei-ops-demo.pages.dev/) · [设备台账](https://xunwei-ops-demo.pages.dev/#devices) · [周能耗分析](https://xunwei-ops-demo.pages.dev/#weekly) · [手机巡检示例](https://xunwei-ops-demo.pages.dev/inspect/3)
+[在线平台](https://xunwei-ops-demo.pages.dev/) · [设备台账](https://xunwei-ops-demo.pages.dev/#devices) · [周能耗分析](https://xunwei-ops-demo.pages.dev/#weekly) · [手机巡检示例](https://xunwei-ops-demo.pages.dev/inspect/3)
 
-从设备建档、扫码巡检到异常上报、维修复核，物业人员可以在同一平台查看设备状态、耗损和用电记录。演示数据涵盖 48 台设备、7 个分组和 5 种设备类型。读数由人工录入，时间按中国标准时间（UTC+8）展示。
+从设备建档、扫码巡检到异常上报、维修复核，物业人员可以在同一平台查看设备状态、耗损和用电记录。预置台账涵盖 48 台设备、7 个分组和 5 种设备类型。读数由人工录入，时间按中国标准时间（UTC+8）展示。
 
-> 在线演示允许访客修改和导出共享数据。身份切换只用于演示操作留痕。请使用虚构数据，勿填写真实姓名、设备信息或密钥。
+> 在线平台允许访客修改和导出共享数据。身份切换只用于操作留痕。请使用虚构数据，勿填写真实姓名、设备信息或密钥。
 
 ![运维总览，显示设备数量、巡检进度、用电趋势和待处理告警](docs/dashboard.png)
 
@@ -23,7 +23,7 @@
 - 输入“更正，声音是运行中间歇刮擦，电流升高且波动，流量下降”可重新分析。置信度仅为模型估计，须由专业人员复核。纯静态版或未配置模型时只显示本地记录摘要。
 - [健康档案](https://xunwei-ops-demo.pages.dev/#health/1)　选择运行中的设备，点击「健康评估」。切换设备时，系统按设备类型匹配权重并刷新评分预览。核实数据后保存评估。预警创建 7 日内检修工单，高危生成两条站内模拟通知和一项评估任务。读数由人工录入，健康分由评分规则计算。
 - [能耗优化](https://xunwei-ops-demo.pages.dev/#weekly/1)　支持逐台和批量设置冬夏及可选过渡季范围。高于上限需人工复核，低于下限仅提示异常。在「知识库」搜索案例或录入经验，在「AI 节能建议」中可将匹配建议引用至设备档案。
-- [知识库](https://xunwei-ops-demo.pages.dev/#knowledge)　将来源切换为「自有经验」，可查看标注「演示补录」的 10 条示例。五类设备各有一条用电偏高和一条用电偏低的经验。可搜索“反复开关门”或“换表”查看核查方法。
+- [知识库](https://xunwei-ops-demo.pages.dev/#knowledge)　将来源切换为「自有经验」，可查看标注「预置历史样本」的 10 条示例。五类设备各有一条用电偏高和一条用电偏低的经验。可搜索“反复开关门”或“换表”查看核查方法。
 
 [功能验收、数据字段与评分模型](docs/implementation.md) · [纯静态部署](CloudflarePages/README.md)
 
@@ -49,14 +49,14 @@
 2. 在「本机告警」查看这台设备的各类告警。要跨设备查询，可在[告警中心](https://xunwei-ops-demo.pages.dev/#alerts)选择「巡检告警」。在「历史查询」按设备和告警类型筛选，能看到触发和复测关闭时的记录。
 3. 在[问诊](https://xunwei-ops-demo.pages.dev/#consult/1)选择 PWB-001，问“请查本机巡检和告警，上次泵体振动超限的读数、原因、处置和复测结果分别是什么？”可对照振动 5.7 mm/s、示例上限 4.5 mm/s、复测 2.4 mm/s。
 
-48 台示例设备各有 11 次单机巡检和 4 条已处理的巡检告警，均标注「演示补录」。两台已退役设备只保留退役前的示例。示例上限仅供演示，不可用于现场判断。
+48 台示例设备各有 11 次单机巡检和 4 条已处理的巡检告警，均标注「预置历史样本」。两台已退役设备只保留退役前的示例。示例上限仅供参考，不可用于现场判断。
 
 ## 选一个版本
 
 | 目录 | 运行方式 | 适用场景 |
 | --- | --- | --- |
-| [DeviceOps](DeviceOps/README.md) | React + TypeScript、FastAPI、SQLite | 在本机或可信局域网演示，可配置飞书群机器人 |
-| [CloudflarePages](CloudflarePages/README.md) | React + TypeScript、Cloudflare Pages、Worker、D1 | 多人通过公网访问共享演示数据，关闭真实飞书推送 |
+| [DeviceOps](DeviceOps/README.md) | React + TypeScript、FastAPI、SQLite | 在本机或可信局域网运行，可配置飞书群机器人 |
+| [CloudflarePages](CloudflarePages/README.md) | React + TypeScript、Cloudflare Pages、Worker、D1 | 多人通过公网访问共享数据，关闭真实飞书推送 |
 
 两套版本可以独立运行，数据互不同步。CloudflarePages 目录还提供使用浏览器存储的纯静态构建。仓库提供模拟数据和配置模板，不包含线上数据库、部署凭据或本机运行数据。
 
@@ -92,7 +92,7 @@ python run.py --open
 <details>
 <summary>查看手机巡检界面</summary>
 
-扫码后默认显示本组的设备类型。排污泵、变压器、消防泵、电梯和高压进线柜各有 7 项巡检参考。示例上限来自演示告警，现场以现行规范、设备说明书和项目规程为准。
+扫码后默认显示本组的设备类型。排污泵、变压器、消防泵、电梯和高压进线柜各有 7 项巡检参考。示例上限来自预置巡检告警，现场以现行规范、设备说明书和项目规程为准。
 
 <img src="docs/inspection.png" alt="手机端提交分组巡检与逐台排查" width="340">
 <img src="docs/inspection-standards.png" alt="排污泵巡检标准查询" width="340">

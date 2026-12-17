@@ -107,7 +107,7 @@ export default {
       return env.ASSETS.fetch(request)
     }catch(e){
       console.error("Public demo operation failed",url.pathname,e.name)
-      return error("暂时无法读取演示数据，请稍后再试",503)
+      return error("暂时无法读取平台数据，请稍后再试",503)
     }
   }
 }

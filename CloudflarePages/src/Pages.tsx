@@ -4,6 +4,7 @@ import {type Ctx,type Route,type EventRow,look,api,statuses,kinds,num,dt} from '
 import {states,operating,currentAssessment,careEvents,reviewState} from './model'
 import {exportClick,standalone} from './service'
 import {AlertTable,Tag,Empty} from './Dashboard'
+import {displayEvent,operatorFilter} from './display'
 
 export function Select({list,value,set,all}:{list:string[][]|string[],value:string,set:(v:string)=>void,all?:string}){
   return <select aria-label={all||'选择'} value={value} onChange={e=>set(e.target.value)}>{all&&<option value="">{all}</option>}{list.map(x=><option key={typeof x==='string'?x:x[0]} value={typeof x==='string'?x:x[0]}>{typeof x==='string'?x:x[1]}</option>)}</select>
@@ -94,10 +95,10 @@ export function Page({c,route}:{c:Ctx,route:Route}){
   if(route.page===6)return <HistoryPage c={c} filter={route.filter} did={route.id}/>
   if(route.page===7)return <ExportPage/>
   return <div className="config">
-    <section className="panel settings"><h2><UserRound/>操作员身份</h2><p>当前为 {u.operator} · {u.role}。演示身份用于记录操作人员，未启用登录验证。</p><button className="btn" onClick={()=>open({type:'切换操作员'})}>切换操作员</button></section>
+    <section className="panel settings"><h2><UserRound/>操作员身份</h2><p>当前为 {u.operator} · {u.role}。操作记录会保留所选姓名，系统未启用登录验证。</p><button className="btn" onClick={()=>open({type:'切换操作员'})}>切换操作员</button></section>
     <section className="panel settings"><h2><Building2/>设备类型与分组</h2><p>共 {s.types.length} 种类型，按类型分组，每组最多 10 台。设备退役后仍保留原有标识。</p><button className="btn" onClick={()=>open({type:'设备类型'})}>查看设备类型</button></section>
-    <section className="panel settings"><h2><Send/>飞书群机器人 <Tag value={s.feishu?'已配置':'未配置'}/></h2><p>公开演示站未连接真实群聊，告警仅记录在演示库中。</p><button className="link" onClick={()=>go(4)}>前往告警中心 <ChevronRight size={16}/></button></section>
-    <section className="panel settings"><h2><Database/>数据与时间</h2><p>{standalone?'数据仅保存在本浏览器，可修改、导出，不同浏览器之间不共享。':'公开演示数据保存在 Cloudflare D1。所有访客均可读写及导出，请仅使用模拟信息。'}日期和操作时间统一使用中国标准时间（UTC+8），耗损与功耗均由人工录入。</p><button className="link" onClick={()=>go(7)}>导出数据 <ChevronRight size={16}/></button></section>
+    <section className="panel settings"><h2><Send/>飞书群机器人 <Tag value={s.feishu?'已配置':'未配置'}/></h2><p>当前告警保存在平台数据库中，未推送到飞书群。</p><button className="link" onClick={()=>go(4)}>前往告警中心 <ChevronRight size={16}/></button></section>
+    <section className="panel settings"><h2><Database/>数据与时间</h2><p>{standalone?'数据仅保存在本浏览器，可修改、导出，不同浏览器之间不共享。':'数据保存在 Cloudflare D1。所有访客均可读写及导出，请勿填写敏感信息。'}日期和操作时间统一使用中国标准时间（UTC+8），耗损与功耗均由人工录入。</p><button className="link" onClick={()=>go(7)}>导出数据 <ChevronRight size={16}/></button></section>
   </div>
 }
 
@@ -131,10 +132,10 @@ function HistoryPage({c,filter,did}:{c:Ctx,filter?:string,did?:number}){
   const [f,set]=useState({...defaults,category:filter||'',device_id:String(did||'')}),[page,turn]=useState(1)
   const [data,load]=useState<{items:EventRow[],total:number}>({items:[],total:0})
   const [failed,fail]=useState(false)
-  const query=new URLSearchParams(Object.entries(f).filter(([,v])=>v!=='')).toString()
+  const query=new URLSearchParams(Object.entries({...f,operator:operatorFilter(f.operator)}).filter(([,v])=>v!=='')).toString()
   useEffect(()=>{
     let ok=true
-    const tid=setTimeout(()=>api<typeof data>('history?'+query+'&page='+page).then(d=>{if(ok){load(d);fail(false)}}).catch(()=>{if(ok)fail(true)}),130)
+    const tid=setTimeout(()=>api<typeof data>('history?'+query+'&page='+page).then(d=>{if(ok){load({...d,items:d.items.map(displayEvent)});fail(false)}}).catch(()=>{if(ok)fail(true)}),130)
     return ()=>{ok=false;clearTimeout(tid)}
   },[page,query,s.time])
   function update(k:string,v:string){set({...f,[k]:v});turn(1)}

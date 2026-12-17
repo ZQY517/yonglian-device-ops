@@ -10,6 +10,7 @@ import {groupQR,groupURL,standalone} from './service'
 import {RuleFields,WeekFields} from './Weekly'
 import {monday,shift,weekInfo,judgment} from './weekly-model.js'
 import {Select,Tabs} from './Pages'
+import {displaySnapshot} from './display'
 
 export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string}){
   const {open,u,go,save,s,toast}=c
@@ -140,7 +141,7 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
       <label>日用电量（kWh）<input type="number" key={week} step=".0001" min="0" max="1000000000" name="value" required placeholder="输入当天用电量"/></label>
       {submit('保存日能耗')}</>
     if(title==='录入周能耗')return <><WeekFields s={s} id={m.id!} day={week} setDay={pickWeek}/>{submit('保存周能耗')}</>
-    if(title==='切换操作员')return <>{opField}<label>演示身份<Tabs items={['管理员','操作员']} now={role} set={setRole}/></label><p>管理员可维护设备、类型和耗损率。姓名将用于后续操作留痕。</p>{submit('确认切换',false)}</>
+    if(title==='切换操作员')return <>{opField}<label>操作员角色<Tabs items={['管理员','操作员']} now={role} set={setRole}/></label><p>管理员可维护设备、类型和耗损率。姓名将用于后续操作留痕。</p>{submit('确认切换',false)}</>
     if(title==='快速搜索'){
       const q=term.toLowerCase().trim()
       const hits=s.devices.filter(d=>(label(d.id)+d.location).toLowerCase().includes(q))
@@ -229,7 +230,7 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
           <h2>{target(a)}</h2>
           <div className="alertreason"><Reason a={a}/><p>{inspection?.note.replace(/^[^。]*。/,'')}</p></div>
           {info([['告警编号','#'+a.id+' · '+a.source],['所属分组',gl(a.group_id)],['触发巡检','#'+a.inspection_id+' · '+dt(a.time)],['巡检人',a.operator],[a.fault_type?'示例正常值':'上次正常读数',num(a.baseline)+' '+a.unit],['触发条件',a.metric+' > '+num(a.threshold)+' '+a.unit],['排查原因',a.cause],['处理说明',recheck?.note.replace(/^[^。]*。/,'')||a.resolution],['复测记录','#'+a.recheck_id+' · '+num(recheck?.value??a.verified_value)+' '+a.unit],['复核人',a.handler+' · '+dt(a.handled_at)]])}
-          <small>历史演示数据，示例上限仅用于本次演示，不作为现场作业或判断依据。</small>
+          <small>现场判断请以设备说明书和项目规程为准。</small>
           <div className="inline wrap">{device&&button('查看单机巡检',()=>open({type:'设备详情',id:device.id,mode:'checks'}))}
             {device&&button('AI 问诊',()=>go(12,String(a.id),device.id),true)}</div>
         </>
@@ -268,13 +269,13 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
     </>:<Empty text="请先添加在用设备"/>
     if(title==='操作快照'&&m.event){
       const e=m.event
-      return <>{info([['操作',e.action],['操作员',e.operator],['记录时间',e.time.replace('T',' ').slice(0,19)],['说明',e.detail]])}<p>当时保存的完整记录</p><pre>{JSON.stringify(e.snapshot,null,2)}</pre></>
+      return <>{info([['操作',e.action],['操作员',e.operator],['记录时间',e.time.replace('T',' ').slice(0,19)],['说明',e.detail]])}<p>操作记录</p><pre>{displaySnapshot(e.snapshot)}</pre></>
     }
     if(title==='使用帮助')return <>
-      <h3>01　建档与巡检</h3><p>在设备台账维护类型与设备。使用「巡检二维码」打开对应分组，点「设备巡检标准查询」查看本组检查项目，返回后提交分组巡检。发现异常后逐台排查，请填写演示用名。</p>
+      <h3>01　建档与巡检</h3><p>在设备台账维护类型与设备。使用「巡检二维码」打开对应分组，点「设备巡检标准查询」查看本组检查项目，返回后提交分组巡检。发现异常后逐台排查，请填写操作员姓名。</p>
       <h3>02　录入与比较</h3><p>在总览选择「数据录入」。管理员逐台填写耗损率，达到 70% 即告警。日用电仅与同类型、同日的其他设备或组比较，至少要有 3 台或 2 组参照。</p>
       <h3>03　能耗优化</h3><p>选设备后设置冬夏季周用电范围，每周填一次合计值。上下限均算正常，低于下限标记异常，高于上限须人工复核。</p>
-      <h3>04　问诊与评估</h3><p>在「AI 问诊」描述排污泵异响并回答追问，回写健康档案。仅运行设备可在「健康档案」试算和保存评分。公开演示请使用模拟数据。</p>
+      <h3>04　问诊与评估</h3><p>在「AI 问诊」描述排污泵异响并回答追问，回写健康档案。仅运行设备可在「健康档案」试算和保存评分。请勿填写隐私或密钥。</p>
       <h3>05　处理与追溯</h3><p>在告警详情中登记维修，再到维修管理复核。历史查询可按日期、设备、分组、人员和告警类型筛选与导出。</p>
       {button('查看系统设置',()=>go(8),true)}</>
   }

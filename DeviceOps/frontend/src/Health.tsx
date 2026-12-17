@@ -5,6 +5,7 @@ import {Tag,Empty} from './Dashboard'
 import {config,score,states,operating,initial,redFlags,groupsOfInputs,saveRecord,evidence,history,assessmentTasks,typeName,currentAssessment,gradeNames} from './model'
 import {ruleAt,monday} from './weekly-model.js'
 import {DevicePicker} from './Advice'
+import {displayText,displaySnapshot} from './display'
 
 export function StateForm({c,d}:{c:Ctx,d:Device}){
   const {s,u,open}=c,now=operating(s,d)
@@ -113,14 +114,14 @@ export function Health({c,route}:{c:Ctx,route:Route}){
         {!archive.length&&<p>状态变更、评估结果、节能引用和问诊结论会按时间显示在这里。</p>}
         {archive.map(r=><details key={r.id} className="record"><summary>{r.event}　<small>{dt(r.time)} · {r.operator}</small><p>{r.detail}</p></summary>
           {r.event==='问诊归档'&&<>
-            <div className="saved-report">{String(r.payload.report||'')}</div>
+            <div className="saved-report">{displayText(String(r.payload.report||''))}</div>
             {Array.isArray(r.payload.evidence?.rows)&&<details><summary>归档时的分析依据</summary>
               <small>{String(r.payload.source||'')} · {String(r.payload.evidence.time||'').slice(0,19).replace('T',' ')} · 北京时间</small>
-              {r.payload.evidence.rows.map((row:{label:string,detail:string},i:number)=><p key={i}>[{i+1}] {String(row?.label||'')}　{String(row?.detail||'')}</p>)}
+              {r.payload.evidence.rows.map((row:{label:string,detail:string},i:number)=><p key={i}>[{i+1}] {String(row?.label||'')}　{displayText(String(row?.detail||''))}</p>)}
             </details>}
           </>}
           {r.event==='健康评估'&&<>{config.dimensions.map((k,i)=><p key={k}>{k}　{num(r.payload.dimensions[i],1)} 分</p>)}<p>{r.payload.action}　{r.payload.memo}</p></>}
-          <details><summary>完整快照</summary><pre>{JSON.stringify(r.payload,null,2)}</pre></details>
+          <details><summary>完整快照</summary><pre>{displaySnapshot(r.payload)}</pre></details>
         </details>)}
       </section>
       <section className="panel care-pad">

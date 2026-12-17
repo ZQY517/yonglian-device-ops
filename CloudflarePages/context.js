@@ -6,6 +6,7 @@ export const labels={"weekly":"周能耗","power":"日耗电量","repairs":"维�
 const defaults={weekly:4,power:7,health:1,state:1,wear:3,inspections:6,alerts:6}
 // All recorded timestamps are stored in China Standard Time, independent of the browser.
 const stampCST=time=>time?.slice(0,19).replace('T',' ')
+const origin=r=>r.source==='演示补录'||r.delivery==='演示数据'||['演示数据','演示补录'].includes(r.operator)?' · 预置历史样本':''
 const topicPatterns={
   weekly:/周能|周用|周耗|每周|季节|基准|周.*(?:耗电|用电|电量|能耗)/,power:/日耗|日用|同类|每天|每日|功耗|今天.*电|昨天.*电|度电/,
   repairs:/工单|维修|检修|返修|修理|维保|保养/,alerts:/告警|预警|报警|未结事项/,
@@ -75,12 +76,12 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
     const review=r.review_status||(week&&r.status==='待处理'?'待复核':'')
     const period=(week?'统计周起始日 ':'统计日 ')+r.day
     const range=week&&r.lower!=null&&r.upper!=null?'，'+(r.season||'')+'基准范围 '+r.lower+'–'+r.upper+' kWh':''
-    const base=scope(r)+' #'+r.id+' '+r.kind+' · '+period+' · 首次触发时间 '+(stampCST(r.time)||'未记录')+changes+
+    const base=scope(r)+' #'+r.id+' '+r.kind+' · '+period+(r.time?' · 首次触发时间 '+stampCST(r.time):'')+changes+
       ' · '+(r.metric||'告警中心当前显示值')+' '+r.value+' '+unit+'，基线 '+r.baseline+' '+unit+range+
       '，触发条件 '+sign+' '+r.threshold+' '+unit+' · '+r.status+(review?' / '+review:'')
-    if(r.source==='演示补录'&&r.kind==='巡检告警')return base+' · 演示补录 · '+(r.fault_type||'')+' · 异常巡检 #'+r.inspection_id+
+    if(r.source==='演示补录'&&r.kind==='巡检告警')return base+origin(r)+' · '+(r.fault_type||'')+' · 异常巡检 #'+r.inspection_id+
       ' · 历史原因 '+r.cause+' · '+r.resolution+' · 复测 #'+r.recheck_id+' '+r.handled_at.slice(0,16).replace('T',' ')
-    return base+(r.source==='演示补录'?' · 演示补录':'')+(r.handled_at?' · 处理时间 '+r.handled_at.slice(0,16).replace('T',' '):'')
+    return base+origin(r)+(r.handled_at?' · 处理时间 '+r.handled_at.slice(0,16).replace('T',' '):'')
   }
   if(focus){
     let changes=''
@@ -104,14 +105,14 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
     if(key==='weekly'){
       const weeks=[...latestWeeks(db,id).values()].filter(r=>(!start||r.day>=monday(start))&&(!end||r.day<=end))
       for(const r of weeks.sort((a,b)=>b.day.localeCompare(a.day)).slice(0,n))
-        add(label,'#'+r.id+' · 统计周起始日 '+r.day+' · 最新记录时间 '+(stampCST(r.time)||'未记录')+' · '+r.value+' kWh · '+r.season+' '+r.lower+'–'+r.upper+' kWh · '+r.status)
+        add(label,'#'+r.id+' · 统计周起始日 '+r.day+(r.time?' · 最新记录时间 '+stampCST(r.time):'')+' · '+r.value+' kWh · '+r.season+' '+r.lower+'–'+r.upper+' kWh · '+r.status+origin(r))
     }else if(key==='power'){
       const all=[...latest(db).values()]
       const days=all.filter(r=>r.device_id===id&&inPeriod(r.day)).sort((a,b)=>b.day.localeCompare(a.day))
       for(const r of days.slice(0,n)){
         const match=analyze(db,all.filter(x=>x.day===r.day)).find(x=>x.device_id===id)
-        const comparison=match?.baseline==null?'样本不足':match.refs+' 台同类中位数 '+match.baseline+' kWh，阈值 '+Number(match.threshold.toFixed(4))+' kWh · '+match.status
-        add(label,'#'+r.id+' · '+r.day+' · '+r.value+' kWh · '+comparison)
+        const comparison=match?.baseline==null?'':' · '+match.refs+' 台同类中位数 '+match.baseline+' kWh，阈值 '+Number(match.threshold.toFixed(4))+' kWh · '+match.status
+        add(label,'#'+r.id+' · '+r.day+' · '+r.value+' kWh'+comparison+origin(r))
       }
     }else if(key==='state'||key==='health'){
       const state=key==='state'
@@ -120,7 +121,12 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
       for(const r of records.slice(0,n)){
         const p=r.payload
         const values=p.values
-        const detail=state?p.state:p.score+' 分 · '+p.grade+(Array.isArray(values)?' · 累计 '+values[2]+' h · 轴承温度 '+values[7]+' °C · 振动 '+values[8]+' mm/s · 额定电流占比 '+values[9]+'%':'')
+        let detail=state?p.state:p.score+' 分 · '+p.grade
+        if(!state&&Array.isArray(values)){
+          for(const [index,name,unit] of [[2,'累计',' h'],[7,'轴承温度',' °C'],[8,'振动',' mm/s'],[9,'额定电流占比','%']]){
+            if(values[index]!=null&&String(values[index]).trim())detail+=' · '+name+' '+values[index]+unit
+          }
+        }
         add(label,'档案 #'+r.id+' · '+r.time.slice(0,16).replace('T',' ')+' · '+detail)
       }
     }else{
@@ -129,7 +135,8 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
         (!open_only||!(key==='repairs'||key==='alerts')||r.status!==(key==='alerts'?'已处理':'已完成'))))
       if(['inspections','alerts','repairs'].includes(key)){
         const own=matches.filter(r=>r.device_id===id).length
-        counts.push((open_only&&key!=='inspections'?'未结':'')+label+' 本机 '+own+' 条'+(plan.ownOnly?'':'，同组 '+(matches.length-own)+' 条'))
+        const totals=[own&&'本机 '+own+' 条',matches.length>own&&'同组 '+(matches.length-own)+' 条'].filter(Boolean)
+        if(totals.length)counts.push((open_only&&key!=='inspections'?'未结':'')+label+' '+totals.join('，'))
         // Group checks cannot replace machine-specific observations.
         if(key==='inspections'||key==='alerts'){
           const rank=r=>!r.device_id?2:[r.metric,r.fault_type].some(v=>v&&plan.question?.includes(v))?0:1
@@ -141,7 +148,7 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
         if(key==='alerts')add(label,alert(r))
         if(key==='repairs')add(label,scope(r)+' WX-'+r.id+' · '+stamp+' · '+r.status+(r.due?' · 期限 '+r.due:'')+(r.alert_id?' · 告警 #'+r.alert_id:''))
         if(key==='inspections'){
-          const info=r.source==='演示补录'?' · 演示补录 · '+r.phase+' · '+r.note:
+          const info=r.source==='演示补录'?origin(r)+' · '+r.phase+' · '+r.note:
             r.result==='异常'?' · '+(r.note?.match(/轴承异响|低水位|异响|振动|跳闸|过热|温升|漏水|漏油|流量下降|渗漏/g)?.join('、')||'详见巡检原单'):''
           add(label,scope(r)+' #'+r.id+' · '+stamp+' · '+r.result+info)
         }
