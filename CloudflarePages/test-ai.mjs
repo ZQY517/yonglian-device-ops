@@ -59,6 +59,8 @@ globalThis.fetch=async(url,init)=>{
     assert.equal(req.tools[0].function.name,'query_device_records')
     return Response.json({choices:[{message:{tool_calls:[{function:{name:'query_device_records',arguments:'{"sources":["power"],"device_id":2}'}}]}}]})
   }
+  assert.equal(req.response_format,undefined)
+  assert.doesNotMatch(req.messages[0].content,/严格分四行|【结论】|【待核实】/)
   assert.match(init.body,new RegExp(data.power.at(-1).value+' kWh'))
   assert.match(init.body,/样本不足/)
   assert.doesNotMatch(init.body,/WX-3/)
@@ -86,6 +88,12 @@ try{
   assert.match(events.at(-1).facts.rows[0].detail,/14 kWh/)
   for(let n=0;n<55;n++)assert.ok((await run(env,'quick')).at(-1).answer)
   assert.equal(calls,59)
+  const paragraphs='最近一次读数为 42 kWh [1]。\n\n同日参照样本不足，暂时无法判断是否异常。'
+  globalThis.fetch=async()=>Response.json(reply(paragraphs))
+  const natural=(await run(env,'quick')).at(-1)
+  assert.equal(natural.answer,paragraphs)
+  assert.equal(natural.facts.rows.length,1)
+  assert.equal(natural.report,undefined)
   for(const [choice,expected] of [[{finish_reason:'length',message:{content:'excluded'}},'truncated'],[{message:{content:''}},'empty']]){
     globalThis.fetch=async()=>Response.json({choices:[choice]})
     assert.equal((await run(env,'quick')).at(-1).reason,expected)

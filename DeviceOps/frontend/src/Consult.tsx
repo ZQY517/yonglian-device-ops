@@ -28,12 +28,14 @@ function Trace({turn:t,device,index}:{turn:Turn,device:string,index:number}){
    select(index)
    box.querySelectorAll('.ai-cites>div')[index-1]?.scrollIntoView({block:'center'})
  }
- const render=(line:string)=>line.split(/(\[\d{1,2}\]|【(?:结论|依据|待核实|建议)】)/).map((part,j)=>{
+ const renderRefs=(line:string)=>line.split(/(\[\d+\])/).map((part,j)=>{
    const n=Number(part.slice(1,-1))
    if(/^\[\d+\]$/.test(part)&&t.facts?.rows[n-1])
      return <button key={j} className="ai-ref" title={t.facts.rows[n-1].label} onClick={()=>cite(n)}>{part}</button>
-   return /^【(?:结论|依据|待核实|建议)】$/.test(part)?<b key={j}>{part.slice(1,-1)}</b>:part
+   return part
  })
+ const render=(text:string)=>text.split(/\*\*([^*\n]+)\*\*/).map((part,i)=>
+   i%2?<b key={i}>{renderRefs(part)}</b>:renderRefs(part))
  const pending=t.stage!=='done'
  const f=t.facts
  const cited=!!f&&f.matched!==undefined
@@ -62,7 +64,7 @@ function Trace({turn:t,device,index}:{turn:Turn,device:string,index:number}){
    </details>}
    {t.reason&&<small className="ai-reason">{(t.issue&&reportIssues[t.issue])||reasons[t.reason]||reasons.offline}{t.status?'（HTTP '+t.status+'）':''}。</small>}
    {t.answer&&<div className="ai-answer"><strong className="inline"><Bot size={17}/>{t.reason?'运行记录摘要 · 本地规则':modes[t.mode]+' · '+t.model}</strong>
-    {t.answer.split(/\n+|(?=【(?:结论|依据|待核实|建议)】)/).filter(v=>v.trim()).map((line,i)=><div className="ai-line" key={i}>{render(line)}</div>)}
+    <div className="ai-line">{render(t.answer)}</div>
    </div>}
    {t.report&&<section className="report">
      <div className="between wrap">
@@ -108,6 +110,8 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  const result=last?.report
  const requested=turns.findIndex(t=>t.observations)
  const q=requested>=0?undefined:ask.questions[symptoms.length-1]
+ const localPrompts=turns.map((t,i)=>t.stage==='done'&&(!t.model||t.reason)&&first>=0&&i>=first&&(requested<0||i<requested)
+   ?ask.questions[i-first]?.[0]:undefined)
  const alertId=route.filter?Number(route.filter):undefined
  const send=async(v:string,retry=false)=>{
    v=v.trim()
@@ -134,7 +138,11 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    try{
      const engine=last.reason?'本地规则':last.model
      const summary=[engine+' · '+dt(last.facts?.time),'本轮问题　'+last.question,last.answer,result?reportText(result):''].filter(Boolean).join('\n')
-     const payload={dialogue:last.observations||thread.slice(-3),questions:result?ask.questions.slice(0,requested-first).map(a=>a[0]):undefined,symptom:result?ask.symptom:undefined,category:ask.category,
+     const questions=result?turns.slice(first,requested).flatMap((t,i)=>{
+       const local=localPrompts[first+i]
+       return local?[local]:t.answer?.match(/[^。！？?\n]+[？?]/g)?.map(v=>v.trim())||[]
+     }):undefined
+     const payload={dialogue:last.observations||thread.slice(-3),questions,symptom:result?ask.symptom:undefined,category:ask.category,
        report:summary,engine,mode:last.mode,fallback:last.reason,alert_id:alertId,source:last.source,evidence:last.facts,elapsed_ms:last.ms}
      const saved=await saveRecord(c,'问诊归档',d.id,name+' · '+(result?ask.symptom+' · '+result.causes[0].name:'运行记录分析'),payload)
      if(saved)go(11,'',d.id)
@@ -165,7 +173,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
      <button className="btn soft" disabled={disabled} onClick={()=>send(t.question,true)}>快速重试</button>
      <small>保留原问题和已补充的描述，重新读取设备记录。</small>
     </div>}
-    {(requested<0||i<requested)&&first>=0&&i>=first&&ask.questions[i-first]&&t.stage==='done'&&<div className="speech">{ask.questions[i-first][0]}</div>}
+    {localPrompts[i]&&<div className="speech">{localPrompts[i]}</div>}
   </div>)}
   <div className="ai-compose">
    {!pending&&<div className="inline wrap">{suggested.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}</div>}

@@ -41,6 +41,10 @@ def test_consult(tmp_path, monkeypatch):
                 body = json.loads(request.data)
                 assert "max_tokens" not in body
                 self.planning = "tools" in body
+                if not self.planning:
+                    assert "response_format" not in body
+                    prompt = body["messages"][0]["content"]
+                    assert all(tag not in prompt for tag in ("严格分四行", "【结论】", "【待核实】"))
                 return self
 
             def __enter__(self):
@@ -77,6 +81,17 @@ def test_consult(tmp_path, monkeypatch):
             raise RuntimeError("excluded")
         monkeypatch.setattr(ai, "complete", fail)
         assert ask()[-1]["reason"] == "provider"
+
+
+def test_freeform_answer(monkeypatch):
+    text = "本机正在维修中 [1]。\n\n需要我再查一下相关工单吗？"
+    monkeypatch.setattr(ai, "generate", lambda *args: {"answer": text})
+    facts = dict(device="排污泵", time=s.now(), start="", end="", missing=[], counts=[],
+                 rows=[dict(label="运行状态", detail="本机维修中")])
+    response = ai.complete(facts, dict(question="本机运行状态如何？"))
+    assert response["answer"] == text
+    assert response["facts"]["rows"] == facts["rows"]
+    assert "report" not in response
 
 
 def test_scope():

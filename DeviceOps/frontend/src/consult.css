@@ -20,8 +20,6 @@
 .ai-cites b{color:#3f5cb2}
 .ai-answer{font-size:14px;line-height:1.85;white-space:pre-wrap;padding:6px 2px}
 .ai-proof .ai-active{background:#e6efff;border-radius:5px;box-shadow:0 0 0 4px #e6efff}
-.ai-line+.ai-line{margin-top:8px}
-.ai-line b{font-size:13px;color:#304b7c;margin-right:10px;white-space:nowrap}
 .ai-ref{font-size:12px;line-height:1.5;font-weight:600;color:#3455cd;background:#edf2ff;border-radius:4px;padding:0 4px;margin:0 2px}
 .ai-ref:hover{color:white;background:#385cdd}
 .ai-answer strong{font-size:13px;color:#2b4cb1;margin-bottom:6px}
