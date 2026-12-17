@@ -134,6 +134,27 @@ def test_freeform_answer(monkeypatch):
     assert "report" not in response
 
 
+def test_only_available_records(monkeypatch):
+    facts = dict(device="排污泵", time=s.now(), start="", end="", missing=["耗损", "维修工单"], counts=[],
+                 rows=[dict(label="日耗电量", detail="37.34 kWh")])
+    data = dict(question="这台设备的用电量、耗损和维修工单如何？")
+    answer = "日耗电量 37.34 kWh [1]。"
+    replies = iter([answer + "本次查询结果中未包含耗损率、健康分和维修工单数据，无法给出这三项。", answer])
+
+    def provider(system, context, thinking):
+        assert context["可答主题"] == ["日耗电量"]
+        return {"answer": next(replies)}
+
+    monkeypatch.setattr(ai, "generate", provider)
+    result = ai.complete(facts, data)
+    assert result["answer"] == answer and result["facts"]["rows"] == facts["rows"]
+    monkeypatch.setattr(ai, "generate", lambda *args: {"answer": "暂无相关记录。"})
+    assert ai.complete(facts, data) == {"reason": "recordsOnly"}
+    warning = "没有气体检测记录，严禁下坑。"
+    monkeypatch.setattr(ai, "generate", lambda *args: {"answer": warning})
+    assert ai.complete(facts, data)["answer"] == warning
+
+
 def test_scope():
     assert ai.query_plan({"question": "查工单"}, {"sources": ["history"]})["sources"] == ["repairs"]
     assert ai.query_plan({"question": "昨天的日耗电"})["start"]

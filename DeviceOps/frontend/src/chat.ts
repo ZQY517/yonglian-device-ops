@@ -16,6 +16,7 @@ export const reportIssues:Record<string,string>={
   dryRun:'报告中存在泵类干转风险，已拦截，请由专业人员核实',safety:'缺少完整的断电隔离和验电要求',confined:'有限空间作业的安全要求不完整',steps:'排查步骤不完整',closure:'试运行、工单或健康档案的闭环要求不完整'
 }
 export const reasons:Record<string,string>={
+  recordsOnly:'本轮直接展示设备记录，请结合现场情况复核',
   report:'模型报告未通过完整性或安全检查，未展示不完整的诊断',database:'本次未能读取运行库',static:'纯静态版仅在本机查询',disabled:'本站暂未启用在线模型',
   balance:'模型平台可用余额不足',parameters:'模型未接受本轮请求',model:'当前模型暂不可用',
   auth:'模型授权未通过，请管理员检查密钥或权限',provider:'模型服务暂时不可用',
@@ -24,7 +25,7 @@ export const reasons:Record<string,string>={
   cancelled:'已停止等待，已发出的模型请求可能产生费用',timeout:'模型平台响应超时',interrupted:'模型连接中断',filtered:'模型未提供可展示的答复，请调整问题',
   offline:'查询未完成，请检查连接后重试',invalid:'设备或告警已变化，请重新选择设备'
 }
-export const canRetry=(reason?:string)=>!!reason&&['report','cancelled','truncated','timeout','empty','format','interrupted','provider','overload','offline','database'].includes(reason)
+export const canRetry=(reason?:string)=>!!reason&&['recordsOnly','report','cancelled','truncated','timeout','empty','format','interrupted','provider','overload','offline','database'].includes(reason)
 export function localAnswer(f:Facts){
   if(!f.rows.length)return '请确认要查询的设备和日期，或补充一个现场现象。'
   const lines=f.rows.slice(0,5).map((r,i)=>'['+(i+1)+'] '+r.label+'　'+r.detail)

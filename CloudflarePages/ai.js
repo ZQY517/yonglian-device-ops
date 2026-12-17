@@ -96,11 +96,20 @@ async function reportResponse(response){
   if(!finish&&!ended)return {interrupted:true}
   return {choices:[{finish_reason:finish,message:{content}}]}
 }
-export async function complete(key,facts,input){
-  const system=input.observations?REPORT:input.alert_id?SYSTEM+'告警中心的时间是首次触发时间，列出的数值可经后续修正。区分统计周起始日、首次触发、修正、最新录入和查询时间。只用明确标为首次触发读数的周报核对当时的周能耗，不能用修正后的数值代替。':SYSTEM
+// Regenerate an answer that inventories gaps. Never cut clauses out of safety advice.
+const gapNote=/(?:未查到|没有查到|查不到|未检索到|未查询到|未找到|未提供|未包含|不包含|未覆盖|未见|未显示|未录入|未记录|无相关|暂无|没有|缺少|缺乏|缺失|并无|无对应)[^。！？；\n]{0,45}(?:记录|数据|读数|信息|资料|工单|报告|健康分|耗损率|评估结果)|(?:记录|数据|读数|工单|报告|健康分|耗损率|信息|资料)(?:中|里|内|库|均|暂|目前|仍|：| )*(?:暂无|未查到|未包含|未提供|没有|未见|未找到|未给出|缺失|为空|不足)|(?:暂无|缺少|没有|未查到|无)(?:可用|相关|对应|匹配的)?(?:数据|记录|工单)|样本不足/
+function listsGaps(result){
+  const text=[result.answer,...(result.report?.causes.map(c=>c.features)||[])].join('\n')
+  return text.split(/[。！？；\n]/).some(s=>gapNote.test(s)&&!/严禁|禁止|不得|切勿|不能排除|安全|断电|上锁|隔离|下坑|气体检测|监护/.test(s))
+}
+export async function complete(key,facts,input,retry=false){
+  let system=input.observations?REPORT:input.alert_id?SYSTEM+'告警中心的时间是首次触发时间，列出的数值可经后续修正。区分统计周起始日、首次触发、修正、最新录入和查询时间。只用明确标为首次触发读数的周报核对当时的周能耗，不能用修正后的数值代替。':SYSTEM
+  if(!input.observations)system+='按「可答主题」限定数据范围。多项提问时直接略过范围外的项目，标题和结尾也不能提及它们。只列已有事实和必要的分析、安全提示，最后一项讲完就结束。'
+  if(retry)system+='重新组织回答。每项设备事实必须有本轮引用，只写已查到的结果。禁止评价资料完整性、解释查询范围、列出空项或建议补录。安全要求完整保留。'
   const data={查询时间:facts.time,时区:'北京时间 UTC+8',设备:facts.device,查询范围:[facts.start,facts.end],统计:facts.counts,设备记录:facts.rows.map((r,i)=>'['+(i+1)+'] '+r.label+' '+r.detail),
     最近对话:input.observations?undefined:(input.history||[]).map(h=>({问:h.q,答:h.a})),现场描述:input.observations,本轮提问:input.question}
-  const thinking={type:input.mode==='quick'?'disabled':'enabled'}
+  data.可答主题=[...new Set(facts.rows.map(r=>r.label))]
+  const thinking={type:input.mode==='quick'||retry?'disabled':'enabled'}
   try{
     const response=await fetch(ENDPOINT,{
       method:'POST',redirect:'manual',
@@ -122,11 +131,13 @@ export async function complete(key,facts,input){
     if(!choice)return {reason:'format'}
     const answer=publicAnswer(payload)
     if(!answer||answer.includes(key))return {reason:'empty'}
+    let result={answer}
     if(input.observations){
-      try{return parseReport(answer,facts.device)}
+      try{result=parseReport(answer,facts.device)}
       catch(e){return {reason:'report',issue:e instanceof ReportError?e.message:'shape'}}
     }
-    return {answer}
+    if(!listsGaps(result))return result
+    return retry?{reason:'recordsOnly'}:complete(key,facts,input,true)
   }catch(error){
     if(error?.name==='TimeoutError')return {reason:'timeout'}
     return {reason:error instanceof SyntaxError?'format':'provider'}

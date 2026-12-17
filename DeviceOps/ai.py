@@ -252,7 +252,7 @@ def generate(system, context, thinking, tools=None):
     body = dict(model=MODEL, stream=False, thinking={"type": thinking},
                 messages=[dict(role="system", content=system),
                           dict(role="user", content=json.dumps(context, ensure_ascii=False))])
-    if system == REPORT:
+    if system.startswith(REPORT):
         body.update(response_format={"type": "json_object"})
     if tools:
         body.update(tools=tools, tool_choice="auto")
@@ -353,11 +353,24 @@ def parse_report(text, device):
     return dict(answer=answer, report=dict(causes=ranked, safe=safe, checks=steps, close=close))
 
 
-def complete(facts, data):
+# Regenerate a complete answer rather than trimming potentially safety-critical clauses.
+GAP_NOTE = re.compile(r"(?:未查到|没有查到|查不到|未检索到|未查询到|未找到|未提供|未包含|不包含|未覆盖|未见|未显示|未录入|未记录|无相关|暂无|没有|缺少|缺乏|缺失|并无|无对应)[^。！？；\n]{0,45}(?:记录|数据|读数|信息|资料|工单|报告|健康分|耗损率|评估结果)|(?:记录|数据|读数|工单|报告|健康分|耗损率|信息|资料)(?:中|里|内|库|均|暂|目前|仍|：| )*(?:暂无|未查到|未包含|未提供|没有|未见|未找到|未给出|缺失|为空|不足)|(?:暂无|缺少|没有|未查到|无)(?:可用|相关|对应|匹配的)?(?:数据|记录|工单)|样本不足")
+
+
+def lists_gaps(result):
+    features = [cause["features"] for cause in result.get("report", {}).get("causes", [])]
+    text = "\n".join([result["answer"], *features])
+    return any(GAP_NOTE.search(sentence) and not re.search(
+        "严禁|禁止|不得|切勿|不能排除|安全|断电|上锁|隔离|下坑|气体检测|监护", sentence)
+        for sentence in re.split(r"[。！？；\n]", text))
+
+
+def complete(facts, data, retry=False):
     context = dict(查询时间=facts["time"], 时区="北京时间 UTC+8", 设备=facts["device"], 查询范围=[facts["start"], facts["end"]],
                    统计=facts["counts"], 设备记录=[
                        f"[{i}] {r['label']} {r['detail']}" for i, r in enumerate(facts["rows"], 1)],
                    最近对话=[{"问": h["q"], "答": h["a"]} for h in data.get("history", [])], 本轮提问=data["question"])
+    context["可答主题"] = list(dict.fromkeys(r["label"] for r in facts["rows"]))
     observations = data.get("observations")
     if observations:
         context.pop("最近对话")
@@ -365,7 +378,11 @@ def complete(facts, data):
     system = REPORT if observations else SYSTEM
     if data.get("alert_id") and not observations:
         system += "告警中心的时间是首次触发时间，列出的数值可经后续修正。区分统计周起始日、首次触发、修正、最新录入和查询时间。只用明确标为首次触发读数的周报核对当时的周能耗，不能用修正后的数值代替。"
-    result = generate(system, context, "disabled" if data.get("mode") == "quick" else "enabled")
+    if not observations:
+        system += "按「可答主题」限定数据范围。多项提问时直接略过范围外的项目，标题和结尾也不能提及它们。只列已有事实和必要的分析、安全提示，最后一项讲完就结束。"
+    if retry:
+        system += "重新组织回答。每项设备事实必须有本轮引用，只写已查到的结果。禁止评价资料完整性、解释查询范围、列出空项或建议补录。安全要求完整保留。"
+    result = generate(system, context, "disabled" if data.get("mode") == "quick" or retry else "enabled")
     if not result.get("answer"):
         return result
     if observations:
@@ -373,6 +390,8 @@ def complete(facts, data):
             result = parse_report(result["answer"], facts["device"])
         except ReportError as exc:
             return dict(reason="report", issue=str(exc))
+    if lists_gaps(result):
+        return dict(reason="recordsOnly") if retry else complete(facts, data, True)
     rows, mapping = [], {}
 
     def remap(match):
