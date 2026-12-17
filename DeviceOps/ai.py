@@ -386,7 +386,9 @@ def complete(facts, data, retry=False):
     if (not data.get("alert_id") and not observations and context["记录分类"]
             and (facts.get("missing") or "、" in data["question"]) and re.search("汇总|概览|汇报", data["question"])
             and not re.search("故障|安全|分析|原因|建议|处理|排查|为什么|对比|比较|风险|操作|如何|计算|排序|统计|筛选|只看|分别按", data["question"])):
-        context["本轮提问"] = "按所查日期汇总" + "、".join(context["记录分类"]) + "，区分本机和同组，列出对应数值和记录结论。"
+        period = facts["start"] if facts["start"] and facts["start"] == facts["end"] else "所查日期"
+        scope = "" if any(r["detail"].startswith("同组") for r in facts["rows"]) else "本机"
+        context["本轮提问"] = "请概括" + scope + period + "的" + "、".join(context["记录分类"]) + "，列出对应数值和记录结论。"
         context.pop("最近对话", None)
     result = generate(system, context, "disabled" if data.get("mode") == "quick" or retry else "enabled")
     if not result.get("answer"):

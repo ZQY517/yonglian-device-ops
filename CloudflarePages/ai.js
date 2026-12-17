@@ -113,7 +113,9 @@ export async function complete(key,facts,input,retry=false){
   // Plan with the full request, then scope simple summaries to the records returned.
   if(!input.alert_id&&!input.observations&&data.记录分类.length&&(facts.missing?.length||input.question.includes('、'))&&/汇总|概览|汇报/.test(input.question)&&
     !/故障|安全|分析|原因|建议|处理|排查|为什么|对比|比较|风险|操作|如何|计算|排序|统计|筛选|只看|分别按/.test(input.question)){
-    data.本轮提问='按所查日期汇总'+data.记录分类.join('、')+'，区分本机和同组，列出对应数值和记录结论。'
+    const date=facts.start&&facts.start===facts.end?facts.start:'所查日期'
+    const scope=facts.rows.some(r=>r.detail.startsWith('同组'))?'':'本机'
+    data.本轮提问='请概括'+scope+date+'的'+data.记录分类.join('、')+'，列出对应数值和记录结论。'
     delete data.最近对话
   }
   const thinking={type:input.mode==='quick'||retry?'disabled':'enabled'}

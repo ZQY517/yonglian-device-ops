@@ -140,7 +140,8 @@ try{
   assert.equal(mixed.facts.rows.length,1)
   globalThis.fetch=async(url,init)=>{
     const ctx=JSON.parse(JSON.parse(init.body).messages[1].content)
-    assert.doesNotMatch(ctx.本轮提问,/工单/)
+    assert.doesNotMatch(ctx.本轮提问,/工单|同组/)
+    assert.match(ctx.本轮提问,/本机2026-12-07/)
     return Response.json(reply('日耗电量 14 kWh [1]。'))
   }
   const summary=await complete('test-double',partial,{...input,question:'汇总当日用电和工单'})

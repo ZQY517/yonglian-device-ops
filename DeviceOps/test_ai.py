@@ -149,7 +149,7 @@ def test_only_available_records(monkeypatch):
     result = ai.complete(facts, data)
     assert result["answer"] == answer and result["facts"]["rows"] == facts["rows"]
     def summary(system, ctx, thinking):
-        assert "工单" not in ctx["本轮提问"]
+        assert "工单" not in ctx["本轮提问"] and "同组" not in ctx["本轮提问"]
         return {"answer": answer}
     monkeypatch.setattr(ai, "generate", summary)
     assert ai.complete(facts, dict(question="汇总当日用电和工单"))["answer"] == answer
