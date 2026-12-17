@@ -26,12 +26,9 @@
 .ai-ref:hover{color:white;background:#385cdd}
 .ai-answer strong{font-size:13px;color:#2b4cb1;margin-bottom:6px}
 .ai-reason{color:#97610b}
-.ai-options,.ai-retry{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
-.ai-options>div{background:#eef2f9;border-radius:9px;display:flex;padding:3px;gap:3px}
-.ai-options button{padding:6px 12px;font-size:13px;font-weight:500;line-height:1.5;border-radius:7px;color:#596b84}
-.ai-options button[aria-pressed=true]{background:white;color:#304fc7;box-shadow:0 1px 4px #26366118;font-weight:600}
+.ai-retry{display:flex;align-items:center;flex-wrap:wrap;gap:8px 12px}
 .ai-retry small{font-size:12px}
-.ai-options button:focus-visible,.ai-retry button:focus-visible{outline:2px solid var(--blue)}
+.ai-retry button:focus-visible{outline:2px solid var(--blue)}
 .ai-metrics{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
 .ai-metrics>div{display:grid;gap:5px;background:#f5f8fc;padding:12px;border-radius:9px}
 .ai-metrics span{font-size:12px;color:#586985}

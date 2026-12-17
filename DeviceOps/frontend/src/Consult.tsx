@@ -87,7 +87,6 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  const d=s.devices.find(x=>x.id===route.id&&!x.retired)||s.devices.find(x=>!x.retired)
  const [turns,set]=useState<Turn[]>([]),[message,input]=useState(''),[busy,lock]=useState(false),[warning,warn]=useState('')
  const [online,update]=useState<ModelStatus>()
- const [mode,choose]=useState<Mode>('deep')
  const bottom=useRef<HTMLDivElement>(null),controller=useRef<AbortController|null>(null)
  const last=turns[turns.length-1]
  const pending=!!last&&last.stage!=='done'
@@ -117,7 +116,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    if(detected.type!==name){warn('描述中是'+detected.type+'，请先切换到相应设备，避免误写档案。');return}
    if(/(?:sk-|Bearer\s+)\S{15,}|[A-Za-z0-9_-]{32,}/i.test(v)){warn('请移除疑似密钥或长标识后重新提交。');return}
    const prev=retry?turns.slice(0,-1):turns
-   const selectedMode=retry?'quick':mode
+   const selectedMode:Mode=retry?'quick':'deep'
    if(!retry)input('')
    warn('');set([...prev,{question:v,mode:selectedMode,stage:'query'}])
    const abort=new AbortController()
@@ -171,11 +170,6 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
   <div className="ai-compose">
    {!pending&&<div className="inline wrap">{suggested.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}</div>}
    {online?.enabled&&first>=0&&!disabled&&requested<0&&<div><button className="btn soft" onClick={()=>send('根据现有描述生成五步诊断报告')}><BookOpen size={15}/>生成五步诊断报告</button></div>}
-   {online?.enabled&&<div className="ai-options">
-    <div role="group" aria-label="回答模式">{(['deep','quick'] as const).map(k=>
-     <button type="button" key={k} aria-pressed={mode===k} disabled={disabled} onClick={()=>choose(k)}>{modes[k]}</button>)}</div>
-    <small>{mode==='deep'?'模型先选择要查的记录，再分析查询结果':'按问题查库后直接回答'}</small>
-   </div>}
    <form className="ask-form" onSubmit={e=>{e.preventDefault();send(message)}}><input aria-label="描述现象" placeholder={pending?'正在查询和分析…':turns.length?'补充现场信息，或继续提问…':'例如，排污泵异响'} value={message} onChange={e=>input(e.target.value)}/>{pending?<button type="button" className="btn" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="btn primary" disabled={disabled||!message.trim()}><Send size={15}/>发送</button>}</form>
    <small>{standalone?'本机查询，问诊数据保留在此浏览器。':'在线问答向 AstraFlow 发送问题、最近 3 轮对话和设备摘要。报告使用本次问诊的现场描述和设备记录。请勿输入隐私或密钥。'}回写后档案可公开查看。</small>
    {warning&&<p className="risk" role="alert">{warning}</p>}
