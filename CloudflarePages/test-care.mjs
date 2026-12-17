@@ -5,7 +5,7 @@ import {mutate} from './engine.js'
 import {query} from './read.js'
 import {rangeFor} from './src/weekly-model.js'
 const bundle=await build({stdin:{contents:"export * from './src/model.ts';export * from './src/diagnosis.ts'",resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false})
-const {sampleInputs,score,config,diagnose,redFlags}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const {sampleInputs,score,config,interview,reportInputs,redFlags}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 for(const weights of Object.values(config.templates))assert.equal(weights.reduce((n,v)=>n+v,0),100)
 const template=Object.keys(config.templates)[0]
 const base=score(sampleInputs,template,redFlags[0])
@@ -21,11 +21,18 @@ for(const [i,v] of [[0,80],[1,50],[2,60000],[6,1],[16,60],[26,50]]){
   x[i]=v
   assert.ok(score(x,template,redFlags[0]).score<base.score)
 }
-const report=diagnose('排污泵',['排污泵异响','间歇刮擦或撞击','流量下降'])
-assert.equal(report.category,'给排水类')
-assert.deepEqual(report.causes.slice(0,3).map(r=>r[1]),[.38,.27,.20])
-assert.ok(report.report.indexOf('断电挂牌上锁')<report.report.indexOf('吊泵检查'))
-assert.ok(report.safe.includes('硫化氢')&&report.safe.includes('甲烷'))
+const discussion=['排污泵异响','间歇刮擦或撞击','流量下降']
+assert.equal(interview('排污泵',discussion[0]).category,'给排水类')
+assert.equal(interview('排污泵','启停瞬间哐当，电流和流量暂无记录').symptom,'运行异响')
+assert.match(interview('排污泵','运行中间歇刮擦，流量下降').symptom,/流量下降/)
+assert.equal(reportInputs(discussion.slice(0,1),discussion[1]),undefined)
+assert.deepEqual(reportInputs(discussion.slice(0,2),discussion[2]),discussion)
+assert.equal(reportInputs(discussion,'最近四周能耗怎样？'),undefined)
+assert.deepEqual(reportInputs([...discussion,'最近四周能耗怎样？'],'更正，启停瞬间哐当',discussion),[...discussion,'更正，启停瞬间哐当'])
+const direct=reportInputs([],'生成排污泵五步诊断报告')
+assert.ok(direct)
+assert.equal(reportInputs([...direct,'什么原因？'],'电流是多少？',direct),undefined)
+assert.deepEqual(reportInputs(direct,'实际发生在启动时',direct),[...direct,'实际发生在启动时'])
 const db={types:[],groups:[],devices:[],history:[],eventOffset:0,alerts:[],week_rules:[],weekly:[],repairs:[],inspections:[],power:[],wear:[]}
 const post=(path,x)=>mutate(db,path,{operator:'测试',role:'管理员',...x},'2026-12-17T16:30:00+08:00')
 post('types',{name:'排污泵'})

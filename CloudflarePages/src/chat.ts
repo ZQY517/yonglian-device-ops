@@ -1,17 +1,22 @@
 import {service,standalone} from './service'
+import {type Report,reportInputs} from './diagnosis'
 
 export type ModelStatus={enabled:boolean,model:string}
 export type Facts={time:string,device:string,method:'model'|'local',queried:string[],missing:string[],counts:string[],start:string,end:string,matched?:number,rows:{label:string,detail:string}[]}
 export type Mode='deep'|'quick'
 export const modes={deep:'深度分析',quick:'快速问答'}
 export type Turn={
-  mode:Mode,status?:number,selected?:string[],planned?:boolean,
+  mode:Mode,issue?:string,report?:Report,observations?:string[],status?:number,selected?:string[],planned?:boolean,
   question:string,source?:string,facts?:Facts,queryMs?:number,model?:string,ms?:number,
   reason?:string,answer?:string,stage:'plan'|'query'|'records'|'model'|'done'
 }
-type Update={stage:Turn['stage'],queryMs?:number,sources?:string[],status?:number,mode?:Mode,facts?:Facts,model?:string,source?:string,answer?:string,reason?:string}
+type Update={issue?:string,report?:Report,stage:Turn['stage'],queryMs?:number,sources?:string[],status?:number,mode?:Mode,facts?:Facts,model?:string,source?:string,answer?:string,reason?:string}
+export const reportIssues:Record<string,string>={
+  json:'模型返回的报告格式不完整',shape:'报告部分字段缺失或格式异常',causes:'候选原因不足或重复',confidence:'候选原因的置信度格式异常',
+  dryRun:'报告中存在泵类干转风险，已拦截，请由专业人员核实',safety:'缺少完整的断电隔离和验电要求',confined:'有限空间作业的安全要求不完整',steps:'排查步骤不完整',closure:'试运行、工单或健康档案的闭环要求不完整'
+}
 export const reasons:Record<string,string>={
-  database:'本次未能读取运行库',missing:'查询范围内没有匹配的记录',static:'纯静态版仅在本机查询',disabled:'本站暂未启用在线模型',
+  report:'模型报告未通过完整性或安全检查，未展示不完整的诊断',database:'本次未能读取运行库',missing:'查询范围内没有匹配的记录',static:'纯静态版仅在本机查询',disabled:'本站暂未启用在线模型',
   balance:'模型平台可用余额不足',parameters:'模型未接受本轮请求',model:'当前模型暂不可用',
   auth:'模型授权未通过，请管理员检查密钥或权限',provider:'模型服务暂时不可用',
   overload:'模型服务繁忙或额度不足',empty:'模型没有返回可展示的正文',
@@ -19,7 +24,7 @@ export const reasons:Record<string,string>={
   cancelled:'已停止等待，已发出的模型请求可能产生费用',timeout:'模型平台响应超时',interrupted:'模型连接中断',filtered:'模型未提供可展示的答复，请调整问题',
   offline:'查询未完成，请检查连接后重试',invalid:'设备或告警已变化，请重新选择设备'
 }
-export const canRetry=(reason?:string)=>!!reason&&['cancelled','truncated','timeout','empty','format','interrupted','provider','overload','offline','database'].includes(reason)
+export const canRetry=(reason?:string)=>!!reason&&['report','cancelled','truncated','timeout','empty','format','interrupted','provider','overload','offline','database'].includes(reason)
 export function localAnswer(f:Facts){
   if(!f.rows.length)return '没有与本次问题匹配的录入记录。请核对设备、统计日期或补录数据。'
   const lines=f.rows.slice(0,5).map((r,i)=>'['+(i+1)+'] '+r.label+'　'+r.detail)
@@ -30,7 +35,9 @@ export function localAnswer(f:Facts){
 export async function askDevice(device_id:number,alert_id:number|undefined,turns:Turn[],question:string,mode:Mode,
   signal:AbortSignal,progress:(t:Turn)=>void){
   const start=performance.now()
-  const turn:Turn={question,mode,stage:'query'}
+  const priorReport=turns.slice().reverse().find(t=>t.observations)?.observations
+  const observations=reportInputs(turns.map(t=>t.question),question,priorReport)
+  const turn:Turn={question,mode,stage:'query',observations}
   const receive=(update:Update)=>{
     if(turn.stage==='done')return
     const ms=Math.round(performance.now()-start)
@@ -47,7 +54,9 @@ export async function askDevice(device_id:number,alert_id:number|undefined,turns
     if(update.stage==='model')turn.model=update.model
     if(update.stage==='done'){
       turn.ms=ms
+      turn.report=update.report
       turn.reason=update.reason
+      turn.issue=update.issue
       turn.answer=update.answer||(turn.facts?localAnswer(turn.facts):'')
     }
     progress({...turn})
@@ -63,7 +72,7 @@ export async function askDevice(device_id:number,alert_id:number|undefined,turns
     }
     const history=turns.filter(t=>t.answer).slice(-3).map(t=>({q:t.question,a:t.answer!.slice(0,400)}))
     const response=await fetch('/api/ai/consult',{method:'POST',signal,
-      headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id,alert_id,question,history,mode})})
+      headers:{'Content-Type':'application/json'},body:JSON.stringify({device_id,alert_id,question,history,mode,observations})})
     if(!response.ok||!response.body){
       const reason=response.status===400?'invalid':[408,504,524].includes(response.status)?'timeout':'offline'
       receive({stage:'done',reason,status:response.status})

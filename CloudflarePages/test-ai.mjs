@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import {consult,complete,linkedResult,publicAnswer,status,validRequest} from './ai.js'
+import {parseReport,consult,complete,linkedResult,publicAnswer,status,validRequest} from './ai.js'
 import {deviceFacts,queryPlan} from './context.js'
 
 // All provider responses and business records in this test are synthetic.
@@ -28,6 +28,24 @@ assert.deepEqual(sourced.facts.rows,[{detail:'right'}])
 const reply=content=>({choices:[{message:{content,reasoning_content:'excluded'}}]})
 assert.equal(publicAnswer(reply('<think>excluded</think>安全答复')),'安全答复')
 assert.equal(publicAnswer(reply('<think>unfinished')),'')
+const pump={
+  finding:'示例判断 [2]', causes:[
+    {name:'候选甲',confidence:.15,features:'鉴别甲',action:'处置甲'},
+    {name:'候选乙',confidence:.68,features:'鉴别乙 [1]',action:'处置乙'}],
+  safe:'禁止空载点动。断电挂牌上锁并验电，有限空间经审批、通风、检测氧气、硫化氢、甲烷，监护。',
+  checks:{fourth:'附件',second:'核对',third:'吊泵',first:'回看'},close:'试运行后复核工单，回写健康档案'
+}
+const parsed=parseReport(JSON.stringify(pump),'排污泵')
+assert.deepEqual(parsed.report.checks,['回看','核对','吊泵','附件'])
+assert.throws(()=>parseReport(JSON.stringify({...pump,checks:{...pump.checks,third:''}}),'排污泵'))
+assert.equal(parsed.report.causes[0].name,'候选乙')
+assert.equal(parsed.report.causes[0].action,'处置乙')
+const bound=linkedResult(parsed,{rows:[{detail:'a'},{detail:'b'}]})
+assert.equal(bound.answer,'示例判断 [1]')
+assert.equal(bound.report.causes[0].features,'鉴别乙 [2]')
+assert.equal(bound.facts.rows[0].detail,'b')
+for(const patch of [{safe:'停机'},{checks:[]},{close:'完成'},{causes:[]}])
+  assert.throws(()=>parseReport(JSON.stringify({...pump,...patch}),'排污泵'))
 const original=globalThis.fetch
 let calls=0
 globalThis.fetch=async(url,init)=>{
@@ -72,6 +90,45 @@ try{
     globalThis.fetch=async()=>Response.json({choices:[choice]})
     assert.equal((await run(env,'quick')).at(-1).reason,expected)
   }
+  globalThis.fetch=async(url,init)=>{
+    const body=JSON.parse(init.body)
+    assert.equal(body.response_format.type,'json_object')
+    assert.equal(body.stream,true)
+    assert.deepEqual(JSON.parse(body.messages[1].content).现场描述,['排污泵异响','哐当','暂无记录'])
+    return Response.json(reply(JSON.stringify(pump)))
+  }
+  const reportInput={...input,observations:['排污泵异响','哐当','暂无记录'],mode:'quick'}
+  const generated=await complete('test-double',facts('巡检'),reportInput)
+  assert.equal(generated.report.causes[0].confidence,.68)
+  const event=(delta,finish_reason=null)=>'data: '+JSON.stringify({choices:[{delta,finish_reason}]})+'\r\n\r\n'
+  const body=JSON.stringify(pump)
+  const chunks=event({reasoning_content:'excluded'})+event({content:body.slice(0,18)})+event({content:body.slice(18)})
+  const streamed=raw=>async()=>{
+    const bytes=new TextEncoder().encode(raw)
+    return new Response(new ReadableStream({start(c){
+      for(let i=0;i<bytes.length;i+=7)c.enqueue(bytes.slice(i,i+7))
+      c.close()
+    }}),{headers:{'content-type':'text/event-stream; charset=utf-8'}})
+  }
+  globalThis.fetch=streamed(chunks+event({},'stop')+'data: [DONE]\n\n')
+  assert.deepEqual(await complete('test-double',facts('巡检'),reportInput),generated)
+  globalThis.fetch=streamed(chunks)
+  assert.deepEqual(await complete('test-double',facts('巡检'),reportInput),{reason:'interrupted'})
+  globalThis.fetch=streamed(chunks+event({},'length'))
+  assert.deepEqual(await complete('test-double',facts('巡检'),reportInput),{reason:'truncated'})
+  globalThis.fetch=async()=>Response.json(reply('not a report'))
+  assert.deepEqual(await complete('test-double',facts('巡检'),reportInput),{reason:'report',issue:'json'})
+  for(const [issue,patch] of [
+    ['dryRun',{causes:[pump.causes[0],{...pump.causes[1],action:'更换后空载点动'}]}],
+    ['safety',{safe:'停机'}],['confined',{safe:pump.safe.replace('硫化氢','')}],['closure',{close:'完成'}],
+    ['steps',{checks:['查参数','查配件']}],['confidence',{causes:[pump.causes[0],{...pump.causes[1],confidence:1.1}]}]
+  ]){
+    globalThis.fetch=async()=>Response.json(reply(JSON.stringify({...pump,...patch})))
+    assert.deepEqual(await complete('test-double',facts('巡检'),reportInput),{reason:'report',issue})
+  }
+  const revised=parseReport(JSON.stringify({...pump,safe:pump.safe.replace('硫化氢、甲烷','H₂S、CH₄'),
+    causes:[{...pump.causes[0],confidence:null},{...pump.causes[1],confidence:'0.73'}]}),'排污泵')
+  assert.deepEqual(revised.report.causes.map(c=>c.confidence),[.73,null])
   globalThis.fetch=async()=>{throw new Error('excluded')}
   assert.equal((await complete('test',facts('日耗电'),input)).reason,'provider')
 }finally{globalThis.fetch=original}

@@ -83,3 +83,41 @@ def test_scope():
     assert ai.query_plan({"question": "查工单"}, {"sources": ["history"]})["sources"] == ["repairs"]
     assert ai.query_plan({"question": "昨天的日耗电"})["start"]
     assert ai.query_plan({"question": "最近四周能耗"})["limit"] == 4
+
+
+def test_generated_report(monkeypatch):
+    device = "排污泵 · 设备 #1"
+    result = dict(finding="判断 [2]", causes=[
+        dict(name="候选一", confidence=0.16, features="伴随特征", action="处置一"),
+        dict(name="候选二", confidence=0.64, features="核对现场 [1]", action="处置二")],
+        safe="禁止空载点动。断电挂牌上锁验电，有限空间审批、通风、检测氧气、硫化氢、甲烷，落实监护。",
+        checks=dict(second="核对", third="检查", first="回看", fourth="配套件"), close="试运行后工单复核，回写健康档案")
+    data = dict(question="暂无记录", observations=["排污泵异响", "哐当", "暂无记录"])
+    facts = dict(device=device, time=s.now(), start="", end="", missing=[], counts=[],
+                 rows=[dict(label="巡检", detail="记录一"), dict(label="工单", detail="记录二")])
+
+    def respond(system, context, thinking):
+        assert system == ai.REPORT and context["现场描述"] == data["observations"]
+        return {"answer": json.dumps(result)}
+
+    monkeypatch.setattr(ai, "generate", respond)
+    response = ai.complete(facts, data)
+    assert response["answer"] == "判断 [1]"
+    assert response["report"]["checks"] == ["回看", "核对", "检查", "配套件"]
+    assert response["report"]["causes"][0]["action"] == "处置二"
+    assert response["report"]["causes"][0]["features"] == "核对现场 [2]"
+    assert response["facts"]["rows"][0]["label"] == "工单"
+    original = result.copy()
+    for issue, patch in [
+        ("dryRun", dict(causes=[dict(c, action="更换后空载点动") for c in result["causes"]])),
+        ("safety", dict(safe="跳过")), ("confined", dict(safe=result["safe"].replace("甲烷", ""))),
+        ("closure", dict(close="完成")), ("steps", dict(checks=["查参数", "查配件"])),
+        ("confidence", dict(causes=[dict(c, confidence=1.1) for c in result["causes"]]))
+    ]:
+        result.update(original, **patch)
+        assert ai.complete(facts, data) == dict(reason="report", issue=issue)
+    result.update(original)
+    result["safe"] = result["safe"].replace("硫化氢、甲烷", "H₂S、CH₄")
+    result["causes"][0]["confidence"] = None
+    result["causes"][1]["confidence"] = "0.73"
+    assert [c["confidence"] for c in ai.complete(facts, data)["report"]["causes"]] == [0.73, None]

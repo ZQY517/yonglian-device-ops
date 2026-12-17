@@ -7,7 +7,7 @@
 .ai-start p{margin:6px 0 16px;font-size:14px}
 .ai-start .inline,.ai-jump{color:#385bd3;font-size:13px}
 .ai-guidance{border-left:3px solid #f2b35a;padding-left:12px;color:#80622f}
-.ai-trace{display:grid;gap:10px;min-width:0}
+.ai-trace{scroll-margin-top:68px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
 .ai-steps{font-size:12px;flex-wrap:wrap;color:#62718c;line-height:1.8;gap:5px 12px}
 .ai-query{font-size:12px;line-height:1.8;color:#586985;overflow-wrap:anywhere}
 .ai-steps strong{color:#3954c2}
@@ -43,7 +43,7 @@
 .ai-compose .suggest{line-height:1.5}
 .ai-spin{animation:ai-spin .9s linear infinite}
 @keyframes ai-spin{to{transform:rotate(360deg)}}
-.chat .report{scroll-margin-top:88px;border-top:1px solid var(--line);padding-top:20px}
+.chat .report{border-top:1px solid var(--line);padding-top:20px}
 .chat .exchange+.exchange{border-top:1px dashed var(--line);padding-top:20px}
 .chat-side p{line-height:1.8;font-size:14px}
 @media(min-width:1051px){.chat-side{max-height:calc(100vh - 100px);overflow:auto}}
