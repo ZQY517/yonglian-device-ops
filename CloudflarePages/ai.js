@@ -98,17 +98,24 @@ async function reportResponse(response){
 }
 // Regenerate an answer that inventories gaps. Never cut clauses out of safety advice.
 const gapNote=/(?:未查到|没有查到|查不到|未检索到|未查询到|未找到|未提供|未包含|不包含|未覆盖|未见|未显示|未录入|未记录|无相关|暂无|没有|缺少|缺乏|缺失|并无|无对应)[^。！？；\n]{0,45}(?:记录|数据|读数|信息|资料|工单|报告|健康分|耗损率|评估结果)|(?:记录|数据|读数|工单|报告|健康分|耗损率|信息|资料)(?:中|里|内|库|均|暂|目前|仍|：| )*(?:暂无|未查到|未包含|未提供|没有|未见|未找到|未给出|缺失|为空|不足)|(?:暂无|缺少|没有|未查到|无)(?:可用|相关|对应|匹配的)?(?:数据|记录|工单)|样本不足/
+const scopeNote=/(?:可答|可回答|可查询|可提供|查询|检索|答复|本次数据|本轮数据)范围(?:内|外|中|为|仅)|(?:不在|未在|不属|超出|未列入|未纳入)[^。！？；\n]{0,20}(?:本次|本轮|查询结果|检索结果|记录内|记录中|数据中|资料中)|(?:本轮|本次|当前|本机|数据库|查询结果)[^。！？；\n]{0,24}(?:未包含|未覆盖|未涉及|未返回|未列出|未提供|未查到|暂无|未收录)|请补充查询条件/
 function listsGaps(result){
   const text=[result.answer,...(result.report?.causes.map(c=>c.features)||[])].join('\n')
-  return text.split(/[。！？；\n]/).some(s=>gapNote.test(s)&&!/严禁|禁止|不得|切勿|不能排除|安全|断电|上锁|隔离|下坑|气体检测|监护/.test(s))
+  return text.split(/[。！？；\n]/).some(s=>(gapNote.test(s)||scopeNote.test(s))&&!/严禁|禁止|不得|切勿|不能排除|安全|断电|上锁|隔离|下坑|气体检测|监护/.test(s))
 }
 export async function complete(key,facts,input,retry=false){
   let system=input.observations?REPORT:input.alert_id?SYSTEM+'告警中心的时间是首次触发时间，列出的数值可经后续修正。区分统计周起始日、首次触发、修正、最新录入和查询时间。只用明确标为首次触发读数的周报核对当时的周能耗，不能用修正后的数值代替。':SYSTEM
-  if(!input.observations)system+='按「可答主题」限定数据范围。多项提问时直接略过范围外的项目，标题和结尾也不能提及它们。只列已有事实和必要的分析、安全提示，最后一项讲完就结束。'
+  if(!input.observations)system+='依据「记录分类」直接回答其中有记录的子问题。正文仅写有依据的结果、分析和必要的安全提示。不得讨论查询过程、答复范围或资料完整性。'
   if(retry)system+='重新组织回答。每项设备事实必须有本轮引用，只写已查到的结果。禁止评价资料完整性、解释查询范围、列出空项或建议补录。安全要求完整保留。'
   const data={查询时间:facts.time,时区:'北京时间 UTC+8',设备:facts.device,查询范围:[facts.start,facts.end],统计:facts.counts,设备记录:facts.rows.map((r,i)=>'['+(i+1)+'] '+r.label+' '+r.detail),
     最近对话:input.observations?undefined:(input.history||[]).map(h=>({问:h.q,答:h.a})),现场描述:input.observations,本轮提问:input.question}
-  data.可答主题=[...new Set(facts.rows.map(r=>r.label))]
+  data.记录分类=[...new Set(facts.rows.map(r=>r.label))]
+  // A second attempt at a plain ledger summary uses the retrieved subjects only.
+  if(retry&&!input.alert_id&&!input.observations&&facts.missing?.length&&/汇总|概览|汇报/.test(input.question)&&
+    !/故障|安全|分析|原因|建议|处理|排查|为什么|对比|比较|风险|操作|如何/.test(input.question)){
+    data.本轮提问='按所查日期汇总本机的'+data.记录分类.join('、')+'，列出对应数值和记录结论。'
+    delete data.最近对话
+  }
   const thinking={type:input.mode==='quick'||retry?'disabled':'enabled'}
   try{
     const response=await fetch(ENDPOINT,{

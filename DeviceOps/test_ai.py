@@ -142,17 +142,21 @@ def test_only_available_records(monkeypatch):
     replies = iter([answer + "本次查询结果中未包含耗损率、健康分和维修工单数据，无法给出这三项。", answer])
 
     def provider(system, context, thinking):
-        assert context["可答主题"] == ["日耗电量"]
+        assert context["记录分类"] == ["日耗电量"]
         return {"answer": next(replies)}
 
     monkeypatch.setattr(ai, "generate", provider)
     result = ai.complete(facts, data)
     assert result["answer"] == answer and result["facts"]["rows"] == facts["rows"]
+    monkeypatch.setattr(ai, "generate", lambda system, ctx, thinking: {
+        "answer": "维修工单不在本次可答范围内。" if "工单" in ctx["本轮提问"] else answer})
+    assert ai.complete(facts, dict(question="汇总当日用电和工单"))["answer"] == answer
     monkeypatch.setattr(ai, "generate", lambda *args: {"answer": "暂无相关记录。"})
     assert ai.complete(facts, data) == {"reason": "recordsOnly"}
     warning = "没有气体检测记录，严禁下坑。"
     monkeypatch.setattr(ai, "generate", lambda *args: {"answer": warning})
     assert ai.complete(facts, data)["answer"] == warning
+    assert not ai.lists_gaps({"answer": "当周用电超出冬季基准范围 [1]。"})
 
 
 def test_scope():

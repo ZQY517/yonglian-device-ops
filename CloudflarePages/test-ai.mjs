@@ -131,18 +131,27 @@ try{
   const extra='本次查询结果中未包含耗损率、健康分和维修工单数据，无法给出这三项。'
   globalThis.fetch=async(url,init)=>{
     const ctx=JSON.parse(JSON.parse(init.body).messages[1].content)
-    assert.deepEqual(ctx.可答主题,['日耗电量'])
+    assert.deepEqual(ctx.记录分类,['日耗电量'])
     return Response.json(reply(++attempts===1?'42 kWh [1]。'+extra:'42 kWh [1]。'))
   }
   const mixed=(await run(env,'quick')).at(-1)
   assert.equal(attempts,2)
   assert.equal(mixed.answer,'42 kWh [1]。')
   assert.equal(mixed.facts.rows.length,1)
+  globalThis.fetch=async(url,init)=>{
+    const ctx=JSON.parse(JSON.parse(init.body).messages[1].content)
+    return Response.json(reply(ctx.本轮提问.includes('工单')?'维修工单不在本次可答范围内。':'日耗电量 14 kWh [1]。'))
+  }
+  const summary=await complete('test-double',partial,{...input,question:'汇总当日用电和工单'})
+  assert.equal(summary.answer,'日耗电量 14 kWh [1]。')
   globalThis.fetch=async()=>Response.json(reply('暂无相关记录。'))
   assert.equal((await run(env,'quick')).at(-1).reason,'recordsOnly')
   const warning='没有气体检测记录，严禁下坑。'
   globalThis.fetch=async()=>Response.json(reply(warning))
   assert.equal((await run(env,'quick')).at(-1).answer,warning)
+  const deviation='当周用电超出冬季基准范围 [1]。'
+  globalThis.fetch=async()=>Response.json(reply(deviation))
+  assert.equal((await run(env,'quick')).at(-1).answer,deviation)
   for(const [choice,expected] of [[{finish_reason:'length',message:{content:'excluded'}},'truncated'],[{message:{content:''}},'empty']]){
     globalThis.fetch=async()=>Response.json({choices:[choice]})
     assert.equal((await run(env,'quick')).at(-1).reason,expected)
