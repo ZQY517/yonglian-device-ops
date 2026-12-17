@@ -97,6 +97,7 @@ async function reportResponse(response){
   return {choices:[{finish_reason:finish,message:{content}}]}
 }
 export async function complete(key,facts,input){
+  const system=input.observations?REPORT:input.alert_id?SYSTEM+'告警中心的时间是首次触发时间，列出的数值可经后续修正。区分统计周起始日、首次触发、修正、最新录入和查询时间。只用明确标为首次触发读数的周报核对当时的周能耗，不能用修正后的数值代替。':SYSTEM
   const data={查询时间:facts.time,时区:'北京时间 UTC+8',设备:facts.device,查询范围:[facts.start,facts.end],统计:facts.counts,未查到:facts.missing,人工记录:facts.rows.map((r,i)=>'['+(i+1)+'] '+r.label+' '+r.detail),
     最近对话:input.observations?undefined:(input.history||[]).map(h=>({问:h.q,答:h.a})),现场描述:input.observations,本轮提问:input.question}
   const thinking={type:input.mode==='quick'?'disabled':'enabled'}
@@ -106,7 +107,7 @@ export async function complete(key,facts,input){
       headers:{'Content-Type':'application/json',Authorization:'Bearer '+key},
       body:JSON.stringify({model:MODEL,stream:!!input.observations,thinking,
         ...(input.observations?{response_format:{type:'json_object'}}:{}),
-        messages:[{role:'system',content:input.observations?REPORT:SYSTEM},{role:'user',content:JSON.stringify(data)}]})
+        messages:[{role:'system',content:system},{role:'user',content:JSON.stringify(data)}]})
     })
     if(!response.ok){
       const reasons={400:'parameters',401:'auth',402:'balance',403:'auth',404:'model',408:'timeout',422:'parameters',429:'overload',504:'timeout',524:'timeout'}

@@ -103,7 +103,7 @@ def test_alert_trigger_and_weekly_revision(tmp_path, monkeypatch):
         details = records[0]["detail"]
         assert "首次触发时间 " + a["time"][:19].replace("T"," ") in details
         assert "统计周起始日 " + day in details and "冬季基准范围 170–230 kWh" in details
-        assert "待复核" in details and "77 kWh" in details and "18:01:27，145 kWh" in details
+        assert "待复核" in details and "首次触发读数 77 kWh" in details and "18:01:27，修正后读数 145 kWh" in details
         assert any("最新记录时间" in r["detail"] and "18:01:27" in r["detail"] for r in records)
         assert query("告警是 2000-01-01 09:30 触发的吗？")[0]["detail"] == details
 

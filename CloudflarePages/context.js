@@ -68,33 +68,33 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
   const inPeriod=day=>(!start||day>=start)&&(!end||day<=end)
   const rows=[],missing=[],queried=[],counts=[]
   const add=(label,detail)=>rows.push({label,detail})
-  const alert=r=>{
+  const alert=(r,changes='')=>{
     const unit=r.unit|| (r.kind==='耗损告警'?'%':'kWh')
     const week=r.kind==='周能耗预警'
     const sign=r.kind==='耗损告警'?'≥':week&&r.value<r.threshold?'<':'>'
     const review=r.review_status||(week&&r.status==='待处理'?'待复核':'')
     const period=(week?'统计周起始日 ':'统计日 ')+r.day
     const range=week&&r.lower!=null&&r.upper!=null?'，'+(r.season||'')+'基准范围 '+r.lower+'–'+r.upper+' kWh':''
-    const base=scope(r)+' #'+r.id+' '+r.kind+' · 首次触发时间 '+(stampCST(r.time)||'未记录')+' · '+period+
-      ' · '+(r.metric||'告警记录值')+' '+r.value+' '+unit+'，基线 '+r.baseline+' '+unit+range+
+    const base=scope(r)+' #'+r.id+' '+r.kind+' · '+period+' · 首次触发时间 '+(stampCST(r.time)||'未记录')+changes+
+      ' · '+(r.metric||'告警中心当前显示值')+' '+r.value+' '+unit+'，基线 '+r.baseline+' '+unit+range+
       '，触发条件 '+sign+' '+r.threshold+' '+unit+' · '+r.status+(review?' / '+review:'')
     if(r.source==='演示补录'&&r.kind==='巡检告警')return base+' · 演示补录 · '+(r.fault_type||'')+' · 异常巡检 #'+r.inspection_id+
       ' · 历史原因 '+r.cause+' · '+r.resolution+' · 复测 #'+r.recheck_id+' '+r.handled_at.slice(0,16).replace('T',' ')
     return base+(r.source==='演示补录'?' · 演示补录':'')+(r.handled_at?' · 处理时间 '+r.handled_at.slice(0,16).replace('T',' '):'')
   }
   if(focus){
-    let detail=alert(focus)
+    let changes=''
     // Revisions update the alert value but preserve its original trigger timestamp.
     if(focus.kind==='周能耗预警'&&focus.time){
       const readings=(db.weekly||[]).filter(w=>w.device_id===focus.device_id&&w.day===focus.day)
       const initial=readings.filter(w=>w.time===focus.time)
-      if(initial.length===1&&initial[0].value!==focus.value){
-        detail+=' · 首次触发时周报 #'+initial[0].id+' 为 '+initial[0].value+' kWh，之后读数有修正'
+      if(initial.length===1){
+        changes='，首次触发读数 '+initial[0].value+' kWh（周报 #'+initial[0].id+'）'
         const changed=readings.filter(w=>w.id>initial[0].id&&w.value!==initial[0].value).sort((a,b)=>a.id-b.id)[0]
-        if(changed?.time)detail+=' · 首次修正 #'+changed.id+' '+stampCST(changed.time)+'，'+changed.value+' kWh'
+        if(changed?.time)changes+=' · 首次修正时间 '+stampCST(changed.time)+'，修正后读数 '+changed.value+' kWh（周报 #'+changed.id+'）'
       }
     }
-    add('关联告警',detail);queried.push('关联告警')
+    add('关联告警',alert(focus,changes));queried.push('关联告警')
   }
   for(const key of sources){
     const label=labels[key]

@@ -32,15 +32,15 @@ const corrected={...data,alerts:[low],weekly:[
   {...reading,id:64,time:'2025-11-06T10:25:06+08:00',value:155}]}
 const findAlert=(q,id=null)=>deviceFacts(corrected,1,id,queryPlan({question:q})).rows
 const evidence=findAlert('2025-11-06 触发的周能耗预警和告警',91)
-assert.match(evidence[0].detail,/首次触发时间 2025-11-06 08:21:13.*统计周起始日 2025-11-03.*155 kWh.*冬季基准范围 170–230 kWh.*待复核/)
-assert.match(evidence[0].detail,/首次触发时周报 #61 为 96 kWh.*首次修正 #63 2025-11-06 09:14:45，155 kWh/)
+assert.match(evidence[0].detail,/统计周起始日 2025-11-03.*首次触发时间 2025-11-06 08:21:13，首次触发读数 96 kWh（周报 #61）/)
+assert.match(evidence[0].detail,/首次修正时间 2025-11-06 09:14:45，修正后读数 155 kWh（周报 #63）.*告警中心当前显示值 155 kWh.*冬季基准范围 170–230 kWh.*待复核/)
 assert.match(evidence[1].detail,/最新记录时间 2025-11-06 10:25:06.*155 kWh/)
 assert.equal(findAlert('2025-11-06 的告警').length,1)
 assert.equal(findAlert('2025-11-03 的告警').length,0)
 assert.equal(findAlert('统计周 2025-11-03 的告警').length,1)
 assert.equal(findAlert('2025-11-05 09:15 的告警',91)[0].detail,evidence[0].detail)
 corrected.weekly.push({...reading,id:65,time:low.time,value:88})
-assert.doesNotMatch(findAlert('告警',91)[0].detail,/首次触发时周报/)
+assert.doesNotMatch(findAlert('告警',91)[0].detail,/首次触发读数/)
 assert.deepEqual(queryPlan(input,{sources:['history']}).sources,['power'])
 const sourced=linkedResult({answer:'[2][2][99]'},{rows:[{detail:'wrong'},{detail:'right'}]})
 assert.equal(sourced.answer,'[1][1]')

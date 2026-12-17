@@ -116,7 +116,7 @@ def facts_for(db, did, aid, plan):
     def stamp_cst(r):
         return r["time"][:19].replace("T", " ") if r.get("time") else "未记录"
 
-    def alert(r):
+    def alert(r, changes=""):
         unit = r.get("unit") or ("%" if r["kind"] == s.WEAR else "kWh")
         week = r["kind"] == weekly.KIND
         sign = "≥" if r["kind"] == s.WEAR else "<" if week and r["value"] < r["threshold"] else ">"
@@ -125,8 +125,8 @@ def facts_for(db, did, aid, plan):
         limits = ""
         if week and r.get("lower") is not None and r.get("upper") is not None:
             limits = f"，{r.get('season') or ''}基准范围 {r['lower']:g}–{r['upper']:g} kWh"
-        base = (f"{scope(r)} #{r['id']} {r['kind']} · 首次触发时间 {stamp_cst(r)} · {period} · "
-                f"{r.get('metric') or '告警记录值'} {r['value']:g} {unit}，基线 {r['baseline']:g} {unit}{limits}，"
+        base = (f"{scope(r)} #{r['id']} {r['kind']} · {period} · 首次触发时间 {stamp_cst(r)}{changes} · "
+                f"{r.get('metric') or '告警中心当前显示值'} {r['value']:g} {unit}，基线 {r['baseline']:g} {unit}{limits}，"
                 f"触发条件 {sign} {r['threshold']:g} {unit} · {r['status']}" + (" / " + review if review else ""))
         if r.get("source") == "演示补录" and r["kind"] == "巡检告警":
             return (base + f" · 演示补录 · {r.get('fault_type') or ''} · 异常巡检 #{r['inspection_id']} · 历史原因 {r['cause']} · {r['resolution']}"
@@ -136,20 +136,20 @@ def facts_for(db, did, aid, plan):
     sources = list(plan["sources"])
     if focus:
         queried.append("关联告警")
-        detail = alert(focus)
+        changes = ""
         if focus["kind"] == weekly.KIND:
             if "weekly" not in sources:
                 sources.append("weekly")
             initial = s.rows(db, "SELECT id,value FROM weekly WHERE device_id=? AND day=? AND time=? LIMIT 2",
                              focus["device_id"], focus["day"], focus["time"])
-            if len(initial) == 1 and initial[0]["value"] != focus["value"]:
-                detail += f" · 首次触发时周报 #{initial[0]['id']} 为 {initial[0]['value']:g} kWh，之后读数有修正"
+            if len(initial) == 1:
+                changes = f"，首次触发读数 {initial[0]['value']:g} kWh（周报 #{initial[0]['id']}）"
                 changed = s.rows(db, """SELECT id,time,value FROM weekly WHERE device_id=? AND day=?
                     AND id>? AND value<>? ORDER BY id LIMIT 1""", focus["device_id"], focus["day"],
                                  initial[0]["id"], initial[0]["value"])
                 if changed:
-                    detail += f" · 首次修正 #{changed[0]['id']} {stamp_cst(changed[0])}，{changed[0]['value']:g} kWh"
-        add("关联告警", detail)
+                    changes += f" · 首次修正时间 {stamp_cst(changed[0])}，修正后读数 {changed[0]['value']:g} kWh（周报 #{changed[0]['id']}）"
+        add("关联告警", alert(focus, changes))
     for key in sources:
         label = LABELS[key]
         queried.append(label)
@@ -351,7 +351,10 @@ def complete(facts, data):
     if observations:
         context.pop("最近对话")
         context["现场描述"] = observations
-    result = generate(REPORT if observations else SYSTEM, context, "disabled" if data.get("mode") == "quick" else "enabled")
+    system = REPORT if observations else SYSTEM
+    if data.get("alert_id") and not observations:
+        system += "告警中心的时间是首次触发时间，列出的数值可经后续修正。区分统计周起始日、首次触发、修正、最新录入和查询时间。只用明确标为首次触发读数的周报核对当时的周能耗，不能用修正后的数值代替。"
+    result = generate(system, context, "disabled" if data.get("mode") == "quick" else "enabled")
     if not result.get("answer"):
         return result
     if observations:
