@@ -140,12 +140,15 @@ try{
   assert.equal(mixed.facts.rows.length,1)
   globalThis.fetch=async(url,init)=>{
     const ctx=JSON.parse(JSON.parse(init.body).messages[1].content)
-    return Response.json(reply(ctx.本轮提问.includes('工单')?'维修工单不在本次可答范围内。':'日耗电量 14 kWh [1]。'))
+    assert.doesNotMatch(ctx.本轮提问,/工单/)
+    return Response.json(reply('日耗电量 14 kWh [1]。'))
   }
   const summary=await complete('test-double',partial,{...input,question:'汇总当日用电和工单'})
   assert.equal(summary.answer,'日耗电量 14 kWh [1]。')
-  globalThis.fetch=async()=>Response.json(reply('暂无相关记录。'))
-  assert.equal((await run(env,'quick')).at(-1).reason,'recordsOnly')
+  for(const text of ['暂无相关记录。','维修工单不在本次可答范围内。','耗损率、健康分、维修工单在本轮记录范围内没有对应条目可汇总。']){
+    globalThis.fetch=async()=>Response.json(reply(text))
+    assert.equal((await run(env,'quick')).at(-1).reason,'recordsOnly')
+  }
   const warning='没有气体检测记录，严禁下坑。'
   globalThis.fetch=async()=>Response.json(reply(warning))
   assert.equal((await run(env,'quick')).at(-1).answer,warning)

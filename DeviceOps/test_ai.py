@@ -148,11 +148,14 @@ def test_only_available_records(monkeypatch):
     monkeypatch.setattr(ai, "generate", provider)
     result = ai.complete(facts, data)
     assert result["answer"] == answer and result["facts"]["rows"] == facts["rows"]
-    monkeypatch.setattr(ai, "generate", lambda system, ctx, thinking: {
-        "answer": "维修工单不在本次可答范围内。" if "工单" in ctx["本轮提问"] else answer})
+    def summary(system, ctx, thinking):
+        assert "工单" not in ctx["本轮提问"]
+        return {"answer": answer}
+    monkeypatch.setattr(ai, "generate", summary)
     assert ai.complete(facts, dict(question="汇总当日用电和工单"))["answer"] == answer
-    monkeypatch.setattr(ai, "generate", lambda *args: {"answer": "暂无相关记录。"})
-    assert ai.complete(facts, data) == {"reason": "recordsOnly"}
+    for gap in ("暂无相关记录。", "维修工单不在本次可答范围内。", "耗损率、健康分、维修工单在本轮记录范围内没有对应条目可汇总。"):
+        monkeypatch.setattr(ai, "generate", lambda *args: {"answer": gap})
+        assert ai.complete(facts, data) == {"reason": "recordsOnly"}
     warning = "没有气体检测记录，严禁下坑。"
     monkeypatch.setattr(ai, "generate", lambda *args: {"answer": warning})
     assert ai.complete(facts, data)["answer"] == warning
