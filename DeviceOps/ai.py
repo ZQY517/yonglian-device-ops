@@ -113,21 +113,44 @@ def facts_for(db, did, aid, plan):
     def scope(r):
         return "本机" if r["device_id"] else "同组"
 
+    def stamp_cst(r):
+        return r["time"][:19].replace("T", " ") if r.get("time") else "未记录"
+
     def alert(r):
         unit = r.get("unit") or ("%" if r["kind"] == s.WEAR else "kWh")
-        sign = "≥" if r["kind"] == s.WEAR else "<" if r["kind"] == weekly.KIND and r["value"] < r["threshold"] else ">"
-        review = " / " + r["review_status"] if r["review_status"] else ""
-        base = (f"{scope(r)} #{r['id']} {r['kind']} · {r['day']} · {r.get('metric') or ''} {r['value']:g} {unit}，"
-                f"基线 {r['baseline']:g} {unit}，触发条件 {sign} {r['threshold']:g} {unit} · {r['status']}{review}")
+        week = r["kind"] == weekly.KIND
+        sign = "≥" if r["kind"] == s.WEAR else "<" if week and r["value"] < r["threshold"] else ">"
+        review = r.get("review_status") or ("待复核" if s.pending_week(r) else "")
+        period = ("统计周起始日 " if week else "统计日 ") + r["day"]
+        limits = ""
+        if week and r.get("lower") is not None and r.get("upper") is not None:
+            limits = f"，{r.get('season') or ''}基准范围 {r['lower']:g}–{r['upper']:g} kWh"
+        base = (f"{scope(r)} #{r['id']} {r['kind']} · 首次触发时间 {stamp_cst(r)} · {period} · "
+                f"{r.get('metric') or '告警记录值'} {r['value']:g} {unit}，基线 {r['baseline']:g} {unit}{limits}，"
+                f"触发条件 {sign} {r['threshold']:g} {unit} · {r['status']}" + (" / " + review if review else ""))
         if r.get("source") == "演示补录" and r["kind"] == "巡检告警":
             return (base + f" · 演示补录 · {r.get('fault_type') or ''} · 异常巡检 #{r['inspection_id']} · 历史原因 {r['cause']} · {r['resolution']}"
                     f" · 复测 #{r['recheck_id']} {r['handled_at'][:16].replace('T', ' ')}")
         return base + (" · 演示补录" if r.get("source") == "演示补录" else "") + (" · 处理时间 " + r["handled_at"][:16].replace("T", " ") if r.get("handled_at") else "")
 
+    sources = list(plan["sources"])
     if focus:
         queried.append("关联告警")
-        add("关联告警", alert(focus))
-    for key in plan["sources"]:
+        detail = alert(focus)
+        if focus["kind"] == weekly.KIND:
+            if "weekly" not in sources:
+                sources.append("weekly")
+            initial = s.rows(db, "SELECT id,value FROM weekly WHERE device_id=? AND day=? AND time=? LIMIT 2",
+                             focus["device_id"], focus["day"], focus["time"])
+            if len(initial) == 1 and initial[0]["value"] != focus["value"]:
+                detail += f" · 首次触发时周报 #{initial[0]['id']} 为 {initial[0]['value']:g} kWh，之后读数有修正"
+                changed = s.rows(db, """SELECT id,time,value FROM weekly WHERE device_id=? AND day=?
+                    AND id>? AND value<>? ORDER BY id LIMIT 1""", focus["device_id"], focus["day"],
+                                 initial[0]["id"], initial[0]["value"])
+                if changed:
+                    detail += f" · 首次修正 #{changed[0]['id']} {stamp_cst(changed[0])}，{changed[0]['value']:g} kWh"
+        add("关联告警", detail)
+    for key in sources:
         label = LABELS[key]
         queried.append(label)
         before = len(rows)
@@ -138,7 +161,7 @@ def facts_for(db, did, aid, plan):
                 (SELECT max(id) FROM weekly WHERE device_id=? AND day BETWEEN ? AND ? GROUP BY day)
                 ORDER BY day DESC LIMIT ?""", did, first, high, n)
             for r in records:
-                add(label, f"#{r['id']} · {r['day']} 起 {r['value']:g} kWh · {r['season']} {r['lower']:g}–{r['upper']:g} kWh · {r['status']}")
+                add(label, f"#{r['id']} · 统计周起始日 {r['day']} · 最新记录时间 {stamp_cst(r)} · {r['value']:g} kWh · {r['season']} {r['lower']:g}–{r['upper']:g} kWh · {r['status']}")
         elif key == "power":
             records = s.rows(db, """SELECT id,day,value FROM readings WHERE device_id=?
                 AND day BETWEEN ? AND ? ORDER BY day DESC LIMIT ?""", did, low, high, n)
@@ -160,7 +183,9 @@ def facts_for(db, did, aid, plan):
                     value += f" · 累计 {v[2]} h · 轴承温度 {v[7]} °C · 振动 {v[8]} mm/s · 额定电流占比 {v[9]}%"
                 add(label, f"档案 #{r['id']} · {r['time'][:16].replace('T',' ')} · {value}")
         elif key in ("alerts", "repairs", "inspections", "wear"):
-            day = "day" if key == "alerts" else "substr(time,1,10)"
+            q = plan.get("question", "")
+            by_period = key == "alerts" and re.search("统计日|统计周", q) and "触发时间" not in q
+            day = "day" if by_period else "substr(time,1,10)"
             records = s.rows(db, f"""SELECT * FROM {key} WHERE
                (device_id=? OR (device_id IS NULL AND group_id=?)) AND {day} BETWEEN ? AND ?
                ORDER BY time DESC,id DESC""", did, gid, low, high)
@@ -318,7 +343,7 @@ def parse_report(text, device):
 
 
 def complete(facts, data):
-    context = dict(时间=facts["time"], 设备=facts["device"], 查询范围=[facts["start"], facts["end"]],
+    context = dict(查询时间=facts["time"], 时区="北京时间 UTC+8", 设备=facts["device"], 查询范围=[facts["start"], facts["end"]],
                    统计=facts["counts"], 未查到=facts["missing"], 人工记录=[
                        f"[{i}] {r['label']} {r['detail']}" for i, r in enumerate(facts["rows"], 1)],
                    最近对话=[{"问": h["q"], "答": h["a"]} for h in data.get("history", [])], 本轮提问=data["question"])

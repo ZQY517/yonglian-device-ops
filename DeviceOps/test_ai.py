@@ -83,6 +83,31 @@ def test_consult(tmp_path, monkeypatch):
         assert ask()[-1]["reason"] == "provider"
 
 
+def test_alert_trigger_and_weekly_revision(tmp_path, monkeypatch):
+    monkeypatch.setattr(s, "DB", tmp_path / "alert.sqlite3")
+    monkeypatch.setenv("DEVICE_SEED", "1")
+    monkeypatch.delenv("FEISHU_WEBHOOK", raising=False)
+    with TestClient(app), s.session(True) as db:
+        a = s.rows(db, "SELECT * FROM alerts WHERE kind='周能耗预警' AND device_id=1")[0]
+        day = a["day"]
+        initial = s.rows(db, "SELECT * FROM weekly WHERE device_id=1 AND day=? AND time=?", day, a["time"])[0]
+        s.change(db, "alerts", a["id"], value=145, threshold=170, lower=170, upper=230,
+                 season="冬季", status="待处理", review_status=None, handled_at=None)
+        s.change(db, "weekly", initial["id"], value=77)
+        later = {**initial, "value":145, "time":a["time"][:10]+"T18:01:27+08:00"}
+        later.pop("id")
+        s.add(db, "weekly", **later)
+        def query(q):
+            return ai.facts_for(db, 1, a["id"], ai.query_plan({"question":q}))["rows"]
+        records = query("这条周能耗预警的触发时间？")
+        details = records[0]["detail"]
+        assert "首次触发时间 " + a["time"][:19].replace("T"," ") in details
+        assert "统计周起始日 " + day in details and "冬季基准范围 170–230 kWh" in details
+        assert "待复核" in details and "77 kWh" in details and "18:01:27，145 kWh" in details
+        assert any("最新记录时间" in r["detail"] and "18:01:27" in r["detail"] for r in records)
+        assert query("告警是 2000-01-01 09:30 触发的吗？")[0]["detail"] == details
+
+
 def test_freeform_answer(monkeypatch):
     text = "本机正在维修中 [1]。\n\n需要我再查一下相关工单吗？"
     monkeypatch.setattr(ai, "generate", lambda *args: {"answer": text})

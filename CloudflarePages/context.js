@@ -4,6 +4,8 @@ import {latestWeeks,monday} from './src/weekly-model.js'
 
 export const labels={"weekly":"周能耗","power":"日耗电量","repairs":"维修工单","alerts":"告警","inspections":"巡检","wear":"耗损","health":"健康评估","state":"运行状态"}
 const defaults={weekly:4,power:7,health:1,state:1,wear:3,inspections:6,alerts:6}
+// All recorded timestamps are stored in China Standard Time, independent of the browser.
+const stampCST=time=>time?.slice(0,19).replace('T',' ')
 const topicPatterns={
   weekly:/周能|周用|周耗|每周|季节|基准|周.*(?:耗电|用电|电量|能耗)/,power:/日耗|日用|同类|每天|每日|功耗|今天.*电|昨天.*电|度电/,
   repairs:/工单|维修|检修|返修|修理|维保|保养/,alerts:/告警|预警|报警|未结事项/,
@@ -68,14 +70,32 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
   const add=(label,detail)=>rows.push({label,detail})
   const alert=r=>{
     const unit=r.unit|| (r.kind==='耗损告警'?'%':'kWh')
-    const sign=r.kind==='耗损告警'?'≥':r.kind==='周能耗预警'&&r.value<r.threshold?'<':'>'
-    const base=scope(r)+' #'+r.id+' '+r.kind+' · '+r.day+' · '+(r.metric||'')+' '+r.value+' '+unit+
-      '，基线 '+r.baseline+' '+unit+'，触发条件 '+sign+' '+r.threshold+' '+unit+' · '+r.status+(r.review_status?' / '+r.review_status:'')
+    const week=r.kind==='周能耗预警'
+    const sign=r.kind==='耗损告警'?'≥':week&&r.value<r.threshold?'<':'>'
+    const review=r.review_status||(week&&r.status==='待处理'?'待复核':'')
+    const period=(week?'统计周起始日 ':'统计日 ')+r.day
+    const range=week&&r.lower!=null&&r.upper!=null?'，'+(r.season||'')+'基准范围 '+r.lower+'–'+r.upper+' kWh':''
+    const base=scope(r)+' #'+r.id+' '+r.kind+' · 首次触发时间 '+(stampCST(r.time)||'未记录')+' · '+period+
+      ' · '+(r.metric||'告警记录值')+' '+r.value+' '+unit+'，基线 '+r.baseline+' '+unit+range+
+      '，触发条件 '+sign+' '+r.threshold+' '+unit+' · '+r.status+(review?' / '+review:'')
     if(r.source==='演示补录'&&r.kind==='巡检告警')return base+' · 演示补录 · '+(r.fault_type||'')+' · 异常巡检 #'+r.inspection_id+
       ' · 历史原因 '+r.cause+' · '+r.resolution+' · 复测 #'+r.recheck_id+' '+r.handled_at.slice(0,16).replace('T',' ')
     return base+(r.source==='演示补录'?' · 演示补录':'')+(r.handled_at?' · 处理时间 '+r.handled_at.slice(0,16).replace('T',' '):'')
   }
-  if(focus){add('关联告警',alert(focus));queried.push('关联告警')}
+  if(focus){
+    let detail=alert(focus)
+    // Revisions update the alert value but preserve its original trigger timestamp.
+    if(focus.kind==='周能耗预警'&&focus.time){
+      const readings=(db.weekly||[]).filter(w=>w.device_id===focus.device_id&&w.day===focus.day)
+      const initial=readings.filter(w=>w.time===focus.time)
+      if(initial.length===1&&initial[0].value!==focus.value){
+        detail+=' · 首次触发时周报 #'+initial[0].id+' 为 '+initial[0].value+' kWh，之后读数有修正'
+        const changed=readings.filter(w=>w.id>initial[0].id&&w.value!==initial[0].value).sort((a,b)=>a.id-b.id)[0]
+        if(changed?.time)detail+=' · 首次修正 #'+changed.id+' '+stampCST(changed.time)+'，'+changed.value+' kWh'
+      }
+    }
+    add('关联告警',detail);queried.push('关联告警')
+  }
   for(const key of sources){
     const label=labels[key]
     queried.push(label)
@@ -84,7 +104,7 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
     if(key==='weekly'){
       const weeks=[...latestWeeks(db,id).values()].filter(r=>(!start||r.day>=monday(start))&&(!end||r.day<=end))
       for(const r of weeks.sort((a,b)=>b.day.localeCompare(a.day)).slice(0,n))
-        add(label,'#'+r.id+' · '+r.day+' 起 '+r.value+' kWh · '+r.season+' '+r.lower+'–'+r.upper+' kWh · '+r.status)
+        add(label,'#'+r.id+' · 统计周起始日 '+r.day+' · 最新记录时间 '+(stampCST(r.time)||'未记录')+' · '+r.value+' kWh · '+r.season+' '+r.lower+'–'+r.upper+' kWh · '+r.status)
     }else if(key==='power'){
       const all=[...latest(db).values()]
       const days=all.filter(r=>r.device_id===id&&inPeriod(r.day)).sort((a,b)=>b.day.localeCompare(a.day))
@@ -104,7 +124,8 @@ export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况
         add(label,'档案 #'+r.id+' · '+r.time.slice(0,16).replace('T',' ')+' · '+detail)
       }
     }else{
-      const matches=sorted((db[key]||[]).filter(r=>(key==='wear'||plan.ownOnly?r.device_id===id:related(r))&&inPeriod(r.day||r.time.slice(0,10))&&
+      const byPeriod=key==='alerts'&&/统计日|统计周/.test(plan.question)&&!plan.question.includes('触发时间')
+      const matches=sorted((db[key]||[]).filter(r=>(key==='wear'||plan.ownOnly?r.device_id===id:related(r))&&inPeriod(byPeriod?r.day:r.time.slice(0,10))&&
         (!open_only||!(key==='repairs'||key==='alerts')||r.status!==(key==='alerts'?'已处理':'已完成'))))
       if(['inspections','alerts','repairs'].includes(key)){
         const own=matches.filter(r=>r.device_id===id).length

@@ -97,7 +97,7 @@ async function reportResponse(response){
   return {choices:[{finish_reason:finish,message:{content}}]}
 }
 export async function complete(key,facts,input){
-  const data={时间:facts.time,设备:facts.device,查询范围:[facts.start,facts.end],统计:facts.counts,未查到:facts.missing,人工记录:facts.rows.map((r,i)=>'['+(i+1)+'] '+r.label+' '+r.detail),
+  const data={查询时间:facts.time,时区:'北京时间 UTC+8',设备:facts.device,查询范围:[facts.start,facts.end],统计:facts.counts,未查到:facts.missing,人工记录:facts.rows.map((r,i)=>'['+(i+1)+'] '+r.label+' '+r.detail),
     最近对话:input.observations?undefined:(input.history||[]).map(h=>({问:h.q,答:h.a})),现场描述:input.observations,本轮提问:input.question}
   const thinking={type:input.mode==='quick'?'disabled':'enabled'}
   try{
@@ -188,6 +188,7 @@ export function consult(request,env,db,input,headers,reload){
         }
         if(controller.desiredSize===null)return
         const plan=queryPlan(input.observations?{...input,question:input.observations.join(' ')}:input,selection.tool)
+        if(meta.focus?.kind==='周能耗预警'&&!plan.sources.includes('weekly'))plan.sources.push('weekly')
         if(input.observations&&!plan.sources.includes('state'))plan.sources.push('state')
         send({stage:'query',method:plan.method,sources:plan.sources.map(k=>labels[k])})
         const started=Date.now()
