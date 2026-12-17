@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef} from 'react'
-import {Bot,Send,ShieldCheck,ClipboardPlus,HeartPulse,Database,LoaderCircle,BookOpen,Activity} from 'lucide-react'
+import {Bot,Send,ShieldCheck,ClipboardPlus,HeartPulse,Database,LoaderCircle,BookOpen,Activity,RefreshCw,ArrowUpRight} from 'lucide-react'
 import {type Ctx,type Route,look,dt} from './data'
 import {interview,identify,isSymptom,reportText} from './diagnosis'
 import {typeName,saveRecord,operating,currentAssessment} from './model'
@@ -7,7 +7,7 @@ import {DevicePicker} from './Advice'
 import {Empty} from './Dashboard'
 import {service,standalone} from './service'
 import {askDevice,canRetry,modes,reasons,reportIssues,type Mode,type ModelStatus,type Turn} from './chat'
-import {prompts,alertQuestion} from './questions'
+import {prompts,alertQuestion,causeLabel} from './questions'
 import './consult.css'
 
 function ModelWait({mode}:{mode:Mode}){
@@ -88,8 +88,7 @@ function Trace({turn:t,device,index}:{turn:Turn,device:string,index:number}){
 export function Consult({c,route}:{c:Ctx,route:Route}){
  const {s,go}=c
  const [batch,rotate]=useState(0)
- const [linked,link]=useState(!!route.filter)
- const alertId=linked&&route.filter?Number(route.filter):undefined
+ const [alertId,link]=useState(route.filter?Number(route.filter):undefined)
  const focus=alertId?s.alerts.find(a=>a.id===alertId):undefined
  const d=s.devices.find(x=>x.id===route.id)||(!route.id?s.devices.find(x=>!x.retired):undefined)
  const related=d&&focus&&(focus.device_id===d.id||(!focus.device_id&&focus.group_id===d.group_id))
@@ -124,7 +123,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  const q=requested>=0?undefined:ask.questions[symptoms.length-1]
  const localPrompts=turns.map((t,i)=>t.stage==='done'&&(!t.model||t.reason)&&first>=0&&i>=first&&(requested<0||i<requested)
    ?ask.questions[i-first]?.[0]:undefined)
- const send=async(v:string,retry=false)=>{
+ const send=async(v:string,retry=false,sourceId=alertId)=>{
    v=v.trim()
    if(!v||disabled||controller.current)return
    const detected=identify(name,v)
@@ -133,16 +132,17 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    const prev=retry?turns.slice(0,-1):turns
    const selectedMode:Mode=retry?'quick':'deep'
    if(!retry)input('')
+   link(sourceId)
    warn('');set([...prev,{question:v,mode:selectedMode,stage:'query'}])
    const abort=new AbortController()
    controller.current=abort
    try{
-     await askDevice(d.id,alertId,prev,v,selectedMode,abort.signal,turn=>{
+     await askDevice(d.id,sourceId,prev,v,selectedMode,abort.signal,turn=>{
        set([...prev,turn])
      })
    }finally{controller.current=null}
  }
- const start=()=>{link(false);set([]);input('');warn('');rotate(0)}
+ const start=()=>{link(undefined);set([]);input('');warn('');rotate(0)}
  const archive=async()=>{
    if(!last?.answer||disabled||!last.facts||(!last.facts.rows.length&&!result))return
    lock(true)
@@ -161,7 +161,8 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    }finally{lock(false)}
  }
  const assessment=currentAssessment(s,d)
- const suggested=q?q.slice(1):turns.length?['还有哪些未结工单？','最近四周能耗怎样？','下一步要核对什么？']:prompts(s,d,batch)
+ const followUps=q?q.slice(1):['还有哪些未结工单？','最近四周能耗怎样？','下一步要核对什么？']
+ const suggestions=!turns.length&&!focus?prompts(s.alerts,d.id,batch):null
  return <>
  <section className="panel care-bar"><DevicePicker c={c} page={12} id={d.id} retired={!!d.retired}/>
  <div className="inline wrap"><button className="btn" onClick={()=>go(11,'',d.id)}><HeartPulse size={16}/>健康档案</button><button disabled={disabled} className="btn soft" onClick={start}>重新问诊</button></div></section>
@@ -187,9 +188,22 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
     {localPrompts[i]&&<div className="speech">{localPrompts[i]}</div>}
   </div>)}
   <div className="ai-compose">
-   {!pending&&<div className="inline wrap">{suggested.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}{!turns.length&&<button className="link" onClick={()=>rotate(v=>v+1)}>换一组</button>}</div>}
+   {suggestions&&(suggestions.items.length?<div className="alert-prompts">
+     <div className="between"><b>根据告警提问</b>
+       {suggestions.canRotate&&<button className="link inline" onClick={()=>rotate(v=>v+1)}><RefreshCw size={14}/>换一组</button>}
+     </div>
+     <div className="alert-choices" aria-live="polite">
+       {suggestions.items.map(a=><button key={a.id} className="suggest" title={'告警 #'+a.id+' · '+a.status}
+         onClick={()=>send(alertQuestion(a,name,!!d.retired,dt(a.time)),false,a.id)}>
+         <span className="alert-device">{d.name} · {d.code}</span>
+         <time dateTime={a.time}>{dt(a.time)}</time>
+         <span className="alert-cause"><span>{causeLabel(a)}</span><ArrowUpRight size={16}/></span>
+       </button>)}
+     </div>
+   </div>:<small>这台设备暂无告警，可直接输入问题。</small>)}
+   {!!turns.length&&!pending&&<div className="inline wrap">{followUps.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}</div>}
    {online?.enabled&&first>=0&&!disabled&&requested<0&&<div><button className="btn soft" onClick={()=>send('根据现有描述生成五步诊断报告')}><BookOpen size={15}/>生成五步诊断报告</button></div>}
-   <form className="ask-form" onSubmit={e=>{e.preventDefault();send(message)}}><input aria-label="描述现象" placeholder={pending?'正在查询和分析…':turns.length?'补充现场信息，或继续提问…':'例如，'+suggested[0]} value={message} onChange={e=>input(e.target.value)}/>{pending?<button type="button" className="btn" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="btn primary" disabled={disabled||!message.trim()}><Send size={15}/>发送</button>}</form>
+   <form className="ask-form" onSubmit={e=>{e.preventDefault();send(message)}}><input aria-label="描述现象" placeholder={pending?'正在查询和分析…':turns.length?'补充现场信息，或继续提问…':'输入问题或描述现场现象…'} value={message} onChange={e=>input(e.target.value)}/>{pending?<button type="button" className="btn" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="btn primary" disabled={disabled||!message.trim()}><Send size={15}/>发送</button>}</form>
    <small>{standalone?'本机查询，问诊数据保留在此浏览器。':'在线问答向 AstraFlow 发送问题、最近 3 轮对话和设备摘要。报告使用本次问诊的现场描述和设备记录。请勿输入隐私或密钥。'}回写后档案可公开查看。</small>
    {warning&&<p className="risk" role="alert">{warning}</p>}
   </div>

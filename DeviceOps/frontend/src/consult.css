@@ -35,6 +35,22 @@
 .ai-compose .ask-form input{flex:1;width:0}
 .ai-compose .ask-form .btn{flex-shrink:0}
 .ai-compose .suggest{line-height:1.5}
+.alert-prompts{display:grid;gap:8px;container-type:inline-size}
+.alert-prompts .between{font-size:14px;color:var(--dark)}
+.alert-prompts .link{gap:5px}
+.alert-choices{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.alert-choices .suggest{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;border-radius:12px;padding:12px 14px;text-align:left;overflow-wrap:anywhere}
+.alert-choices .suggest:hover,.alert-choices .suggest:focus-visible{border-color:#8ba1ff;background:#f4f7ff}
+.alert-device{color:var(--dark);font-weight:600}
+.alert-choices time{color:#647692;font-size:12px}
+.alert-cause{display:flex;width:100%;align-items:center;justify-content:space-between;gap:5px;margin-top:5px;font-size:14px}
+.alert-cause span{text-wrap:balance}
+.alert-cause svg{flex-shrink:0}
+@container (max-width:635px){
+ .alert-choices{grid-template-columns:minmax(0,1fr);gap:8px}
+ .alert-choices .suggest{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 8px;padding:10px 12px}
+ .alert-cause{margin-top:0}
+}
 .ai-spin{animation:ai-spin .9s linear infinite}
 @keyframes ai-spin{to{transform:rotate(360deg)}}
 .chat .report{border-top:1px solid var(--line);padding-top:20px}

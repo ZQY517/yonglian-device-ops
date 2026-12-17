@@ -4,8 +4,27 @@ import {build} from 'esbuild'
 import {mutate} from './engine.js'
 import {query} from './read.js'
 import {rangeFor} from './src/weekly-model.js'
-const bundle=await build({stdin:{contents:"export * from './src/model.ts';export * from './src/diagnosis.ts'",resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false})
-const {sampleInputs,initial,score,config,interview,reportInputs,redFlags}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const bundle=await build({stdin:{contents:"export * from './src/model.ts';export * from './src/diagnosis.ts';export * from './src/questions.ts'",resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false})
+const {sampleInputs,initial,score,config,interview,reportInputs,redFlags,prompts,causeLabel,alertQuestion,isSymptom}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const rows=[2,1,3,4,5].map(id=>({id,device_id:7,group_id:1,kind:'巡检告警',fault_type:'母排连接过热',
+  day:'2026-12-01',time:'2026-12-10T10:0'+id+':00+08:00',value:26,unit:'°C',threshold:16,status:'已处理'}))
+rows.push({...rows[0],id:6,device_id:8},{...rows[0],id:7,device_id:null})
+assert.deepEqual(prompts(rows,7,0).items.map(a=>a.id),[5,4,3])
+assert.deepEqual(prompts(rows,7,1).items.map(a=>a.id),[2,1,5])
+assert.equal(prompts(rows,7,1).canRotate,true)
+assert.deepEqual(prompts(rows,8,0).items.map(a=>a.id),[6])
+assert.deepEqual(prompts(rows,9,0),{items:[],canRotate:false})
+assert.equal(prompts(rows.slice(0,3),7,0).canRotate,false)
+const alert=rows[0],question=alertQuestion(alert,'变压器',false,'2026-12-10 10:02')
+assert.match(question,/#2.*变压器.*2026-12-10 10:02.*母排连接过热.*原因/)
+assert.equal(isSymptom(question),false)
+assert.match(alertQuestion(alert,'变压器',false),/怎么处理/)
+assert.match(causeLabel(alert),/母排连接过热.*原因/)
+assert.match(causeLabel({...alert,fault_type:null,metric:'接点温差'}),/接点温差.*26 °C/)
+assert.match(causeLabel({kind:'耗损告警',value:72}),/72%/)
+assert.match(causeLabel({kind:'周能耗预警',value:145,threshold:170}),/低于下限/)
+assert.match(causeLabel({kind:'周能耗预警',value:255,threshold:230}),/超过上限/)
+assert.match(causeLabel({kind:'设备功耗',value:55}),/日用电量 55 kWh/)
 for(const weights of Object.values(config.templates))assert.equal(weights.reduce((n,v)=>n+v,0),100)
 const template='给排水 / 供配电'
 for(const [name,expected] of [
