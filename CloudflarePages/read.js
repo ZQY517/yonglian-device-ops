@@ -2,7 +2,7 @@ import {now,latest,dateMinus,analyze,categories,sorted} from './engine.js'
 import cases from './src/cases.json' with {type:'json'}
 import {monday,ruleAt} from './src/weekly-model.js'
 
-function ledger(db,d,today){
+export function ledger(db,d,today){
   const records=(db.care||[]).filter(r=>r.device_id===d.id).reverse()
   const last=records.find(r=>r.event==="运行状态")
   const running=d.retired?"报废/封存":db.repairs.some(r=>r.device_id===d.id&&r.status!=="已完成")?"维修中":

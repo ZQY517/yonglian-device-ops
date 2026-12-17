@@ -47,7 +47,7 @@ def launch():
     # If the earlier demo is running, leave its process alone and use the new API.
     while not args.port and available(url):
         with urllib.request.urlopen(url+"openapi.json",timeout=3) as response:
-            if "/api/care" in json.load(response)["paths"]:
+            if "/api/ai/consult" in json.load(response)["paths"]:
                 break
         port+=2
         url=f"http://127.0.0.1:{port}/"

@@ -24,6 +24,7 @@ from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import store as s
 import weekly
 import care
+import ai
 from sample import seed, upgrade_catalog
 
 def initialize():
@@ -32,6 +33,7 @@ def initialize():
         db.executescript(s.SCHEMA)
         weekly.initialize(db)
         care.initialize(db)
+        db.execute(ai.SCHEMA)
     with s.session(True) as db:
         version=db.execute("PRAGMA user_version").fetchone()[0]
         if version < 3:
@@ -49,6 +51,7 @@ async def lifespan(app):
     yield
 
 app=FastAPI(title="永联物业设备全生命周期数智化平台 API",lifespan=lifespan)
+app.include_router(ai.router)
 
 @app.exception_handler(ValueError)
 def invalid(request,ex):

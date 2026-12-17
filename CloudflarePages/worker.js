@@ -1,5 +1,6 @@
 import {now,mutate} from "./engine.js"
 import {query} from "./read.js"
+import {status,validRequest,consult} from "./ai.js"
 import QR from "qrcode/lib/core/qrcode.js"
 
 const headers={"Cache-Control":"no-store","X-Content-Type-Options":"nosniff","Referrer-Policy":"same-origin"}
@@ -52,6 +53,7 @@ async function save(DB,{model,rev,before}){
 async function api(request,env,url){
   const path=url.pathname.slice(5),params=url.searchParams
   if(request.method==="GET"){
+    if(path==="ai/status")return reply(await status(env))
     if(path==="health")return reply({service:"xunwei",ok:(await env.DB.prepare("SELECT 1 AS ready FROM revisions LIMIT 1").first())?.ready===1})
     if(/^qr\/[1-9]\d{0,6}$/.test(path))return qrcode(url.origin+"/inspect/"+path.slice(3))
     if(!["state","history","export"].includes(path))return error("未找到接口",404)
@@ -65,11 +67,16 @@ async function api(request,env,url){
       "Content-Type":(csv?"text/csv":"application/json")+"; charset=utf-8",
       "Content-Disposition":"attachment; filename=yonglian-"+table+"-"+now().slice(0,10)+(csv?".csv":".json")}})
   }
-  if(request.method!=="POST"||!["care","week_review","types","devices","power","wear","weekly","week_rules","inspections","repairs","review","close"].includes(path))return error("不支持的操作",405)
+  if(request.method!=="POST"||!["ai/consult","care","week_review","types","devices","power","wear","weekly","week_rules","inspections","repairs","review","close"].includes(path))return error("不支持的操作",405)
   if(request.headers.get("Origin")!==url.origin||request.headers.get("Content-Type")?.split(";")[0]!=="application/json")return error("请从本站提交",403)
   if(Number(request.headers.get("Content-Length")??"100000")>16384)return error("内容过长",413)
   const input=await request.json().catch(()=>null)
   if(!input||typeof input!=="object"||Array.isArray(input))return error("无法读取提交内容")
+  if(path==="ai/consult"){
+    if(!validRequest(input))return error("请确认设备编号和问题长度")
+    const {model}=await load(env.DB,false,false)
+    return consult(request,env,model,input,headers)
+  }
   const state=await load(env.DB,false,true)
   let result
   try{result=mutate(state.model,path,input,now())}

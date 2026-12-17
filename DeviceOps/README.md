@@ -2,8 +2,9 @@
 
 ## 问诊与健康评估
 
+- [在线问诊](https://xunwei-ops-demo.pages.dev/#consult/1)　选定设备后可问“最近四周能耗有异常吗？”或“维修工单还有哪些未结？”。查看调用进度，点击答复中的编号核对设备记录。公网通过 UCloud AstraFlow 调用 DeepSeek，默认全站每日 50 次，每个 IP 每分钟 3 次，按北京时间重置。超限或服务不可用时仍可查看本地摘要及五步报告。
 - [排污泵问诊](https://xunwei-ops-demo.pages.dev/#consult/1)　输入“排污泵异响”，依次选择“间歇刮擦或撞击”和“电流升高且波动，流量下降”。查看安全前置、排查步骤与分支建议后，点击「回写健康档案」。
-- [健康档案](https://xunwei-ops-demo.pages.dev/#health/1)　选择运行中的设备，点击「健康评估」。可用四个示例试算，手工核实后再保存。预警创建 7 日内检修工单，高危生成两条站内模拟通知和一项评估任务。未接入传感器或外部大模型。
+- [健康档案](https://xunwei-ops-demo.pages.dev/#health/1)　选择运行中的设备，点击「健康评估」。可用四个示例试算，手工核实后再保存。预警创建 7 日内检修工单，高危生成两条站内模拟通知和一项评估任务。读数由人工录入，健康分由评分规则计算。
 - [能耗优化](https://xunwei-ops-demo.pages.dev/#weekly/1)　支持逐台和批量设置冬夏及可选过渡季范围。高于上限需人工复核，低于下限仅提示异常。可在「节能知识库」引用案例或录入经验。
 
 ## 设备台账
@@ -49,6 +50,10 @@ python run.py --open
 | 「告警中心 → 处理 → 关联维修」，填写维修内容。在「维修管理」提交复核 | 通过后告警变为已处理。未通过则保留待返修记录。读数恢复时自动关闭未接单告警，已关联维修的仍需复核 |
 | 「历史查询」按日期、设备、分组、操作员和告警类型组合筛选 | 查看当时快照，下载筛选后的 JSON / CSV。「数据导出」可下载整库或单类记录 |
 
+## 本机在线问诊
+
+本机默认启用 SQLite 查询和本地规则。要调用 AstraFlow，在启动服务前为进程设置 `ASTRAFLOW_API_KEY`，重新启动并检查 `/api/ai/status`。本地数据库独立计算额度。密钥不应放进网页或源码。模型按用量计费，服务端可用 `AI_DAILY_LIMIT` 和 `AI_MINUTE_LIMIT` 调低上限。
+
 ## 飞书与数据
 
 在运行服务的电脑设置环境变量 `FEISHU_WEBHOOK`。如机器人启用签名校验，同时设置 `FEISHU_SECRET`。重启服务后在「系统设置」确认配置状态，再触发一条新告警，在告警详情查看发送结果。机器人如启用了自定义关键词，可使用「永联物业」。示例和已有告警不会补发。请勿把 Webhook 地址写入前端或发给他人。
@@ -57,4 +62,4 @@ python run.py --open
 
 ## 开发与验证
 
-后端接口文档见 [FastAPI 文档](http://127.0.0.1:8765/docs)。前端源码在 `frontend`，如需重建，进入该目录运行 `npm ci` 和 `npm run build`。后端测试可在独立 Python 环境安装 `requirements.txt`、pytest 和 httpx 后运行 `python -m pytest -q test_demo.py`。测试使用临时数据库和本地模拟接收端，不发送真实群消息。
+后端接口文档见 [FastAPI 文档](http://127.0.0.1:8765/docs)。前端源码在 `frontend`，如需重建，进入该目录运行 `npm ci` 和 `npm run build`。后端测试可在独立 Python 环境安装 `requirements.txt`、pytest 和 httpx 后运行 `python -m pytest -q test_demo.py test_ai.py`。测试使用临时数据库和本地模拟接收端，不发送真实群消息。

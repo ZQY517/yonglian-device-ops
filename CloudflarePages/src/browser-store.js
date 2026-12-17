@@ -1,4 +1,5 @@
 import {mutate,now} from '../engine.js'
+import {deviceFacts} from '../context.js'
 import {query} from '../read.js'
 import QR from 'qrcode/lib/core/qrcode.js'
 
@@ -42,6 +43,9 @@ export async function request(path,body){
         if(body){
           result=mutate(req.result,route,body,now())
           store.put(req.result,'db')
+        }else if(route==='ai/context'){
+          const params=new URLSearchParams(q)
+          result=deviceFacts(req.result,Number(params.get('id')),Number(params.get('alert')))
         }else result=query(req.result,route,new URLSearchParams(q),location.origin)
       }catch(e){reject(e);tx.abort()}
     }

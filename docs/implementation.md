@@ -2,6 +2,29 @@
 
 [公开演示](https://xunwei-ops-demo.pages.dev/) · [问诊](https://xunwei-ops-demo.pages.dev/#consult/1) · [周能耗](https://xunwei-ops-demo.pages.dev/#weekly/1) · [健康档案](https://xunwei-ops-demo.pages.dev/#health/1) · [知识库](https://xunwei-ops-demo.pages.dev/#knowledge)
 
+## 在线问诊与用量
+
+1. 进入[问诊页](https://xunwei-ops-demo.pages.dev/#consult/1)，选择设备并输入“最近四周能耗有异常吗？”。也可从告警详情打开，关联告警会单独列出。问诊仅查询所选设备及相关分组记录。换设备请使用顶部选择框。
+2. 「调用过程」显示查询来源、依据数量、模型请求状态和耗时。点击答复中的数字或展开「查看分析依据」，核对读数、统计日、基准、工单和告警状态。页面展示公开的结论、依据、待核实事项及建议，模型内部推理和原始服务响应不会传给浏览器。
+3. 对话可持续追问。输入“排污泵异响”后按选项补充现场信息，五步报告保留既有置信度和安全要求。选择「回写健康档案」才会把当轮分析、最近三次输入和查询快照写入公开的健康档案及导出。请只用虚构数据。模型不能直接写数据库、关闭工单或控制设备。
+
+### 数据、费用与配置
+
+- 公网从 Cloudflare D1 查询，本地服务从 SQLite 查询，纯静态版只读本机 IndexedDB 并按规则作答。问诊每轮重新查询。按最后一次录入值取最近 7 个有记录的统计日、4 个有记录的周、最近统计日的同类型比较。巡检、维修、告警各列最近 3 条，未结数量按全部相关记录计算。
+- 服务器向 [AstraFlow 官方接口](https://astraflow.ucloud.cn/docs/modelverse/api_doc/text_api/openai_compatible)提交所选设备的结构化摘要、问题和最多 3 轮历史。设备名称、具体位置、操作员、自由文本维修备注不在摘要内。用户输入的文本会发往平台，请勿填写个人信息、密码或密钥。
+- 默认模型为 `deepseek-v4.1-flash`，请求启用思考模式。每次最多 1,800 个输出 token，超时 30 秒。平台[按用量计费](https://astraflow.ucloud.cn/docs/modelverse/price)。每日上限限制调用次数，实际金额取决于用量和平台定价。
+- 公网按同一 D1 数据库共用每天 50 次调用，每个 IP 每个自然分钟最多 3 次。多人共享出口 IP 时也共享分钟额度。北京时间零点自动换日。调用前原子占用额度，已占用后超时或失败也计一次。超额、缺密钥、服务不可用时自动使用本地摘要与规则。
+- 复用代码时在 Cloudflare Pages 生产环境设置加密变量 `ASTRAFLOW_API_KEY` 并重新发布。本地可为 FastAPI 进程设置同名环境变量并重启。请勿将密钥写进网页、仓库、导出、日志或以 `VITE_` 开头的变量。服务端可设置 `AI_DAILY_LIMIT` 和 `AI_MINUTE_LIMIT` 调低额度，取值为正整数，硬上限为 50 和 3。停用在线问诊可移除密钥并重启或重新发布。独立本地库与公网额度互不共享。
+
+### 接口和存储
+
+| 项目 | 用途 |
+| --- | --- |
+| `GET /api/ai/status` | 返回模型名、启用状态、统计日、当日已用次数及两项上限。打开页面不消耗额度 |
+| `POST /api/ai/consult` | 接收 device_id、可选 alert_id、question 和 history。逐行返回 records、model、done 事件。未调用模型时跳过 model |
+| `ai_calls` | 自动创建。每次占用写入 day、minute、visitor，分别为北京时间日期、分钟和按日期计算的 IP 摘要。下次申请额度时清理往日数据。该表仅用于限流，不进入业务导出 |
+| `care` 中的问诊归档 | source 记录来源，evidence 存查询时间和依据，elapsed_ms 存耗时，engine 标记本地规则或模型。JSON 和 CSV 均包含归档快照 |
+
 ## 路演顺序
 
 1. **先讲排污泵异响**。打开「AI 问诊」，选择 PWB-001，输入“排污泵异响”。系统识别给排水类与运行异响。依次选“间歇刮擦或撞击”和“电流升高且波动，流量下降”。在报告中查看 0.38、0.27、0.20 三个主要候选及四项低概率原因。对照安全前置、排查步骤、分支建议和闭环动作。点击「回写健康档案」，展开「问诊归档」核对结论。巡检逐台排查、告警详情也可直接进入问诊。
@@ -16,7 +39,7 @@
 - 公网版沿用 Pages、Worker 与 D1，访客共用可编辑数据。请只录模拟信息。选人用于留痕，未设置生产级鉴权。
 - 纯静态版在 CloudflarePages 目录运行 `npm ci` 和 `npm run build:static`，部署 `site` 内容即可。可在该目录运行 `python -m http.server 8080 --directory site` 后访问 http://localhost:8080/ 。只能通过 HTTP(S) 加载。首次从合成数据初始化 IndexedDB，跨浏览器和跨设备互不共享，清除站点数据会重置。分组入口用 `?inspect=3`。不需要接口服务器和传感器。
 - 本地版使用 FastAPI 与 SQLite，按原启动方式运行。老版本端口被占用时启动器依次尝试 8767、8769 等。数据库首次启动自动补表和新增字段，不清空既有数据。真实飞书仅留在原有本地告警通道，高危联动采用站内模拟。
-- `service.ts` 是页面请求适配层。上线真实服务时沿用以下请求结构，并在服务端补充身份鉴权、重新计算分数、通知投递及审批系统校验。当前 Demo 由前端计算并提交可追溯的评分快照。知识库和问诊为本地规则，通用行业示例不承诺节电比例，置信度是演示参考值。其余设备使用通用问诊，排污泵异响有专门规则。严禁将问诊输出作为现场作业许可。
+- `service.ts` 是页面请求适配层。上线真实服务时沿用以下请求结构，并在服务端补充身份鉴权、重新计算分数、通知投递及审批系统校验。当前 Demo 由前端计算并提交可追溯的评分快照。知识库和五步报告使用本地规则，在线问诊调用 AstraFlow，通用行业示例不承诺节电比例，置信度是演示参考值。其余设备使用通用问诊，排污泵异响有专门规则。严禁将问诊输出作为现场作业许可。
 - 季节区间按周一月份确定，过渡季覆盖所选月份，冬夏起始月可配。基准调整从本周生效，本周读数自动复算，历史快照保留。趋势虚线仍取前四个自然周、同季、同版本正常读数的中位数，缺样取区间中点。虚线不改变上下限规则。旧版历史预警保留。
 
 ## 数据结构和接口
@@ -88,6 +111,17 @@
 
 ## 文件清单
 
+本次数据库问诊在原有功能上增加以下文件和改动。
+
+| 范围 | 新增 | 修改 |
+| --- | --- | --- |
+| 两套前端 | chat.ts、consult.css | Consult.tsx、Health.tsx |
+| CloudflarePages | ai.js、context.js、test-ai.mjs | read.js、worker.js、src/browser-store.js、README.md |
+| DeviceOps | ai.py、test_ai.py | main.py、run.py、README.md |
+| 项目说明 | — | README.md、docs/implementation.md、docs/consult.png |
+
+### 此前能耗与健康评估改动
+
 下表中的前端路径分别以 `CloudflarePages/src/` 和 `DeviceOps/frontend/src/` 为根目录。两套独立源码包共享业务口径。打分工作簿、运行数据库、通知密钥及访客输入均未加入源码仓库。
 
 | 范围 | 新增 | 修改 |
@@ -99,6 +133,6 @@
 
 ## 验证
 
-- 在 CloudflarePages 下执行 `npm ci`、`npm run build`、`npm run build:static` 和 `node test-care.mjs`。
-- 在 DeviceOps/frontend 下执行 `npm ci`、`npm run build`。在 DeviceOps 下安装 requirements.txt、pytest 和 httpx 后执行 `python -m pytest -q test_demo.py`。
-- 在独立测试库验证三种运行方式的追问归档、批量基准、低值标记、超限复核、知识库引用、四档试算、维修复核、模拟通知、状态持久化、二维码和 JSON/CSV 导出。公开站只做读取和界面核对。
+- 在 CloudflarePages 下执行 `npm ci`、`npm run build`、`npm run build:static`、`node test-care.mjs` 和 `node test-ai.mjs`。
+- 在 DeviceOps/frontend 下执行 `npm ci`、`npm run build`。在 DeviceOps 下安装 requirements.txt、pytest 和 httpx 后执行 `python -m pytest -q test_demo.py test_ai.py`。
+- 在独立测试库验证三种运行方式的追问归档、批量基准、低值标记、超限复核、知识库引用、四档试算、维修复核、模拟通知、状态持久化、二维码和 JSON/CSV 导出。公开站验证真实问诊，测试消耗调用额度，未回写测试工单或档案。
