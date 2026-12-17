@@ -58,7 +58,7 @@ async def lifespan(app):
     initialize()
     yield
 
-app=FastAPI(title="永联物业设备全生命周期数智化平台 API",lifespan=lifespan)
+app=FastAPI(title="连峰物业设备全生命周期数智化平台 API",lifespan=lifespan)
 app.include_router(ai.router)
 
 @app.exception_handler(ValueError)
@@ -159,7 +159,7 @@ def notify(ids):
         if a['kind']==weekly.KIND:
             tip=f"{a['season']}周基准范围 {a['lower']:g}–{a['upper']:g} kWh，"+("用电偏高，请检查负载和运行时长。" if a['value']>a['upper'] else "用电偏低，请核查停机和抄表记录。")
         unit="%" if wear else " kWh"
-        msg=(f"【永联物业 · {a['kind']} #{aid}】{name}\n统计日 {a['day']}\n当前值 {a['value']:g}{unit}，"
+        msg=(f"【连峰物业 · {a['kind']} #{aid}】{name}\n统计日 {a['day']}\n当前值 {a['value']:g}{unit}，"
              f"基线 {a['baseline']:g}{unit}，阈值 {a['threshold']:g}{unit}\n{tip}\n"
              f"{a['operator']} · {a['time']} · {a['status']}")
         if a['kind']==weekly.KIND:
@@ -405,7 +405,7 @@ def download(fmt:Literal["json","csv"]="json",table:Literal["all","care","cases"
                 a["review_status"]="待复核"
         if table in ("all","history"):
             bundle["history"]=history(db,start,end,device_id,group_id,operator,kind,category)
-    headers={"Content-Disposition":f'attachment; filename="yonglian-{table}-{s.today()}.{fmt}"'}
+    headers={"Content-Disposition":f'attachment; filename="lianfeng-{table}-{s.today()}.{fmt}"'}
     if fmt=="json":
         return Response(json.dumps(bundle,ensure_ascii=False,indent=2),media_type="application/json",headers=headers)
     fields=["table"]+list(dict.fromkeys(k for records in bundle.values() for row in records for k in row))

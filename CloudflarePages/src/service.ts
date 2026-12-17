@@ -18,7 +18,7 @@ export async function exportClick(e:{preventDefault():void,currentTarget:HTMLAnc
   const content=await request<string>('export'+search)
   const a=document.createElement('a')
   a.href=URL.createObjectURL(new Blob([content],{type:csv?'text/csv;charset=utf-8':'application/json'}))
-  a.download='yonglian-'+params.get('table')+(csv?'.csv':'.json')
+  a.download='lianfeng-'+params.get('table')+(csv?'.csv':'.json')
   a.click()
   setTimeout(()=>URL.revokeObjectURL(a.href),2000)
 }

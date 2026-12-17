@@ -1,4 +1,4 @@
-# 永联物业设备全生命周期数智化平台 · Cloudflare Pages 版
+# 连峰物业设备全生命周期数智化平台 · Cloudflare Pages 版
 
 前端使用 React 和 TypeScript，Pages 的 `_worker.js` 处理 `/api/` 接口，数据保存在 D1。部署时只发布构建生成的 `dist` 目录。
 
@@ -54,7 +54,7 @@ npm run preview
 ## 部署到自己的 Cloudflare 账号
 
 1. 使用已验证邮箱的账号运行 `npx wrangler login`，然后运行 `npx wrangler whoami` 确认目标账号。
-2. 运行 `npx wrangler d1 create yonglian-device-ops-db`。将返回的数据库名称和 ID 填入本地 `wrangler.jsonc` 的 `database_name` 和 `database_id`，保留绑定名 `DB`。
+2. 运行 `npx wrangler d1 create lianfeng-device-ops-db`。将返回的数据库名称和 ID 填入本地 `wrangler.jsonc` 的 `database_name` 和 `database_id`，保留绑定名 `DB`。
 3. 确认绑定的是新建空库后，运行一次 `npx wrangler d1 execute DB --remote --file=bootstrap.sql` 导入样例。更新网页时跳过这一步。
 4. 运行 `npx wrangler pages project create` 创建项目，选择唯一的项目名和生产分支 `main`。把 `wrangler.jsonc` 中的 `name` 改成相同的项目名。
 5. 运行 `npm run build` 和 `npm run publish:pages`。使用返回的 HTTPS 地址检查 `/api/health` 是否显示 `"ok":true`，再打开 `/inspect/3` 验证手机巡检页面。

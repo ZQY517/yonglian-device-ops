@@ -22,7 +22,7 @@ export const saveRecord=(c:Ctx,event:string,device_id:number|null,detail:string,
   c.save('care',{event,device_id,detail,payload},event+'已保存')
 export const gradeNames=['健康','关注','预警','高危']
 export const config={
-  thresholds:[85,70,50],redCap:49,version:'YL-1.0',window:90,majorWear:90,
+  thresholds:[85,70,50],redCap:49,version:'LF-1.0',window:90,majorWear:90,
   dimensions:['运行参数','故障与可靠性','维保执行','巡检与隐患','役龄与寿命'],
   templates:{
     '给排水 / 供配电':[30,25,20,15,10],'电梯':[35,20,25,10,10],'消防':[15,20,30,25,10],

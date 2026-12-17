@@ -77,7 +77,7 @@ async function api(request,env,url){
     const csv=params.get("fmt")==="csv"
     return new Response(result,{headers:{...headers,
       "Content-Type":(csv?"text/csv":"application/json")+"; charset=utf-8",
-      "Content-Disposition":"attachment; filename=yonglian-"+table+"-"+now().slice(0,10)+(csv?".csv":".json")}})
+      "Content-Disposition":"attachment; filename=lianfeng-"+table+"-"+now().slice(0,10)+(csv?".csv":".json")}})
   }
   if(request.method!=="POST"||!["ai/consult","care","week_review","types","devices","power","wear","weekly","week_rules","inspections","repairs","review","close"].includes(path))return error("不支持的操作",405)
   if(request.headers.get("Origin")!==url.origin||request.headers.get("Content-Type")?.split(";")[0]!=="application/json")return error("请从本站提交",403)

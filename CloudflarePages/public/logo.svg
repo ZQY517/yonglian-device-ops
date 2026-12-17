@@ -1,5 +1,20 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" fill="none">
-<path fill="#334cf0" d="m18 2 16 8a4 4 0 0 1 2.2 3.6v13a4 4 0 0 1-2.2 3.6l-12 6.5a4 4 0 0 1-4 0L6 30.2a4 4 0 0 1-2.2-3.6V13.5A4 4 0 0 1 6 10l12-8Z"/>
-<path d="m4 12 16 8v17.2L6 30.1a4 4 0 0 1-2.2-3.6V13.5Z" fill="#5276ff"/>
-<path d="m18 2.4 12 6.2-13 6.9L4 12Q4.5 10.8 6 10Z" fill="#7399ff"/>
-<path d="m11 18.5 8 5.1L32 10" stroke="white" stroke-width="4.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1276 1276" role="img" aria-label="连峰物业">
+  <defs>
+    <linearGradient id="gold" gradientUnits="userSpaceOnUse" x1="0" y1="0" x2="1500" y2="896">
+      <stop stop-color="#937b5a"/>
+      <stop offset=".49" stop-color="#bfa77d"/>
+      <stop offset="1" stop-color="#e9d39e"/>
+    </linearGradient>
+  </defs>
+  <g fill="url(#gold)">
+    <path d="M470 168 638 0 996 358v107L638 107l-61 61Z"/>
+    <path d="M852 187h237v505l-76 76V263h-85Z"/>
+    <path d="M1108 470 1276 638 918 996H811l358-358-61-61Z"/>
+    <path d="M1089 852v237H584l-76-76h505v-85Z"/>
+    <path d="M806 1108 638 1276 280 918V811l358 358 61-61Z"/>
+    <path d="M424 1089H187V584l76-76v505h85Z"/>
+    <path d="M168 806 0 638 358 280h107L107 638l61 61Z"/>
+    <path d="M187 424V187h505l76 76H263v85Z"/>
+    <path d="M490 280h24l346 201-63 50-83-46v130l231-175 51 52v5L715 714l262 90-61 61-202-68v199h-76V772L427 932l-54-54 220-167-312-45v-76l357 48v-76l-333-95 60-62 273 79v-45L444 327Z"/>
+  </g>
+</svg>
