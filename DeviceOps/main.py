@@ -52,6 +52,9 @@ def initialize():
         if version < 5 and os.getenv("DEVICE_SEED","1")!="0":
             energy_demo.backfill(db)
             db.execute("PRAGMA user_version=5")
+        if version < 6 and os.getenv("DEVICE_SEED","1")!="0":
+            care.seed_experiences(db)
+            db.execute("PRAGMA user_version=6")
 
 @asynccontextmanager
 async def lifespan(app):

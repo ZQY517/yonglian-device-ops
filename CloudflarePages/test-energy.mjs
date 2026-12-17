@@ -4,10 +4,22 @@ import assert from 'node:assert/strict'
 import {series,windowFor} from './src/energy-series.js'
 import {query} from './read.js'
 import {mutate} from './engine.js'
-import {upgradeDemo} from './energy-demo.js'
+import {mergeExperiences,upgradeDemo} from './energy-demo.js'
 import {queryPlan,deviceFacts} from './context.js'
 
 const db=JSON.parse(fs.readFileSync('site/demo.json','utf8'))
+const examples=db.care.filter(r=>r.event==='自有经验')
+for(const type of db.types)for(const direction of ['偏高','偏低']){
+  assert.ok(examples.some(r=>r.payload.type===type.name&&r.payload.direction===direction))
+}
+const archive={care:[],history:[],eventOffset:0}
+mutate(archive,'care',{...examples[0],role:'管理员',operator:'人工',payload:{...examples[0].payload,advice:'保留这条经验'}},examples[0].time)
+mergeExperiences(archive,db)
+mergeExperiences(archive,db)
+assert.equal(archive.care.length,examples.length)
+assert.equal(archive.care[0].payload.advice,'保留这条经验')
+assert.deepEqual(archive.history.map(e=>e.snapshot),archive.care)
+assert.ok(query(archive,'export',new URLSearchParams('table=care&fmt=csv'),'').includes(examples.at(-1).payload.feature))
 const state=query(db,'state',new URLSearchParams())
 state.today='2026-12-17'
 const all=db.alerts.filter(a=>a.fault_type)

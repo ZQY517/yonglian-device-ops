@@ -2,6 +2,7 @@ from datetime import date, timedelta
 from fastapi.testclient import TestClient
 
 import ai
+import care
 import energy_demo
 import store as s
 import weekly
@@ -15,6 +16,7 @@ def test_device_energy_archive_and_week_boundaries(tmp_path,monkeypatch):
     with TestClient(app) as client:
         with s.session(True) as db:
             energy_demo.backfill(db)
+            care.seed_experiences(db)
             assert db.total_changes==0
             faults=s.rows(db,"SELECT * FROM alerts WHERE fault_type IS NOT NULL")
             assert len(faults)==144 and len({r["fault_type"] for r in faults})==20
@@ -39,6 +41,8 @@ def test_device_energy_archive_and_week_boundaries(tmp_path,monkeypatch):
             assert submit(-1).status_code==submit(7).status_code==400
             assert submit(0).status_code==submit(6).status_code==200
         data=client.get("/api/state").json()
+        topics={(r["payload"]["type"],r["payload"]["direction"]) for r in data["care"] if r["event"]=="自有经验"}
+        assert all((t["name"],d) in topics for t in data["types"] for d in ("偏高","偏低"))
         assert data["daily"]["1"][str(day)]==0
         assert data["daily"]["1"][str(day+timedelta(days=6))]==0
         assert "fault_type" in client.get("/api/export?table=alerts&fmt=csv").text

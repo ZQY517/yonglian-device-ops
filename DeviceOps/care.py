@@ -16,6 +16,22 @@ def initialize(db):
             if key not in existing:
                 db.execute(f"ALTER TABLE {table} ADD COLUMN {key} {kind}")
 
+def seed_experiences(db):
+    """Fill missing demo topics without replacing a technician's own notes."""
+    if not db.execute("SELECT 1 FROM alerts WHERE delivery='演示数据' LIMIT 1").fetchone():
+        return
+    topics={tuple(r) for r in db.execute("""SELECT json_extract(payload,'$.type'),
+            json_extract(payload,'$.direction'),json_extract(payload,'$.feature')
+            FROM care WHERE event='自有经验'""")}
+    items=json.loads((s.ROOT/"frontend"/"src"/"experiences.json").read_text(encoding="utf8"))
+    for item in items:
+        key=(item["type"],item["direction"],item["feature"])
+        if key in topics:
+            continue
+        s.care_log(db,"自有经验",None,item["type"]+" · "+item["feature"],
+                   {**item,"source":"自有经验"},"演示补录",s.now())
+        topics.add(key)
+
 def decode(data):
     for r in data.get("care",[]):
         r["payload"]=json.loads(r["payload"])

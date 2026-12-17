@@ -1,6 +1,15 @@
 import {weekInfo,judgment,monday,shift} from './src/weekly-model.js'
 import {mergeInspectionDemo} from './inspection-demo.js'
-import {categories} from './engine.js'
+import {categories,mutate} from './engine.js'
+
+export function mergeExperiences(db,fixture){
+  for(const row of fixture.care||[]){
+    if(row.event!=='自有经验')continue
+    const {type,direction,feature}=row.payload
+    if(db.care?.some(r=>r.event===row.event&&r.payload.type===type&&r.payload.direction===direction&&r.payload.feature===feature))continue
+    mutate(db,'care',{...row,role:'管理员'},row.time)
+  }
+}
 
 // For already-initialized offline demos only. Never overwrite entries made in this browser.
 export function upgradeDemo(db,fixture){

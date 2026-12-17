@@ -1,4 +1,4 @@
-import {upgradeDemo} from '../energy-demo.js'
+import {mergeExperiences,upgradeDemo} from '../energy-demo.js'
 import {mutate,now} from '../engine.js'
 import {deviceFacts,queryPlan} from '../context.js'
 import {query} from '../read.js'
@@ -14,7 +14,7 @@ function connect(){
       const db=req.result
       try{
         const upgraded=await new Promise((yes,no)=>{
-          const get=db.transaction('model').objectStore('model').count('energy-demo-v2')
+          const get=db.transaction('model').objectStore('model').count('experience-demo-v1')
           get.onsuccess=()=>yes(get.result)
           get.onerror=()=>no(get.error)
         })
@@ -22,11 +22,17 @@ function connect(){
           const demo=await (await fetch('./demo.json')).json()
           const tx=db.transaction('model','readwrite')
           const store=tx.objectStore('model')
+          const energy=store.count('energy-demo-v2')
           const current=store.get('db')
           current.onsuccess=()=>{
             if(!current.result)store.put(demo,'db')
-            else if(upgradeDemo(current.result,demo))store.put(current.result,'db')
+            else{
+              if(!energy.result)upgradeDemo(current.result,demo)
+              mergeExperiences(current.result,demo)
+              store.put(current.result,'db')
+            }
             store.put(true,'energy-demo-v2')
+            store.put(true,'experience-demo-v1')
           }
           tx.onabort=()=>reject(tx.error)
           tx.oncomplete=()=>resolve(db)
