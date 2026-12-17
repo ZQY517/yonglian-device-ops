@@ -1,0 +1,104 @@
+.week-bar,.wk-tools,.wk-date,.wk-current,.wk-note,.wk-key,.wk-key span,.season>div,.rule-block h3,.rule-block .between label,.week-bar label{display:flex;align-items:center}
+.week-bar{padding:16px var(--pad);justify-content:space-between;gap:12px;flex-wrap:wrap}
+.week-bar label{flex-direction:row;gap:15px;white-space:nowrap;min-width:0}
+.week-bar select{width:clamp(255px,23vw,400px)}
+.week-layout{display:grid;grid-template-columns:minmax(0,2.18fr) minmax(300px,1fr);gap:var(--gap)}
+.week-chart{padding:0 var(--pad) 19px;display:flex;flex-direction:column}
+.week-chart .panelhead,.week-side .panelhead{padding:0}
+.week-side{padding:0 var(--pad) 20px;display:flex;flex-direction:column}
+.week-side .panelhead span{font-size:12px;color:var(--muted)}
+.wk-summary{display:grid;grid-template-columns:repeat(3,1fr);padding:4px 0 0}
+.wk-summary>div{font:13px Arial,sans-serif;color:var(--muted);white-space:nowrap}
+.wk-summary>div+div{padding-left:14%;border-left:1px solid var(--line)}
+.wk-summary span{display:block;font:13px "HarmonyOS Sans SC","Microsoft YaHei",sans-serif;color:var(--text);margin-bottom:6px}
+.wk-summary strong{color:var(--dark);font:700 26px Arial,sans-serif;letter-spacing:-.5px}
+.wk-summary strong.danger{color:#ef5f52}
+.wk-key{font-size:12px;color:var(--text);gap:19px;margin:24px 0 23px;flex-wrap:wrap}
+.wk-key span{gap:7px;white-space:nowrap}
+.wk-key i{width:17px;border-top:3px solid var(--blue)}
+.wk-key span:nth-child(2) i{border-top:2px dashed #139d83}
+.wk-key span:nth-child(3) i{height:10px;border-radius:3px;border:1px solid #8adbc4;background:#def6ee}
+.wk-key span:nth-child(4) i{border:0;width:8px;height:8px;border-radius:50%;background:#ee544d}
+.week-plot{position:relative;flex:1;min-height:199px;margin:0 4px 42px var(--tick-width);color:#8898b2;font:12px Arial,sans-serif;touch-action:pan-y}
+.week-plot>svg{position:absolute;width:100%;height:100%}
+.wk-column{position:absolute;top:0;height:100%;width:1px}
+.wk-column.focused{background:#7b98dd99}
+.wk-column span{position:absolute;top:calc(100% + 12px);transform:translateX(-50%);white-space:nowrap}
+.wk-dot{position:absolute;width:8px;height:8px;transform:translate(-50%,-50%);border:2px solid #4365ed;background:white;border-radius:50%}
+.wk-dot:after{content:"";position:absolute;inset:-6px}
+.wk-dot.out{width:12px;height:12px;border-color:white;box-shadow:0 0 0 4px #fc5b4d28;background:#f25d50}
+.focused .wk-dot{scale:1.1;box-shadow:0 0 0 4px #4168ed33}
+.week-tip{position:absolute;bottom:9px;pointer-events:none;background:#14233af2;color:white;box-shadow:0 5px 16px #18325b20;z-index:3;font-size:12px;line-height:1.85;border-radius:9px;padding:10px 13px;width:max-content;max-width:210px}
+.week-tip b{display:block;margin-bottom:4px}
+.wk-note{margin-top:auto;font-size:13px;line-height:1.65;padding:11px 13px;gap:9px;color:#475c8b;background:#f2f6fe;border-radius:8px}
+.wk-note svg{color:#4766ef}
+.seasons{display:grid;gap:12px}
+.season,.rule-block{padding:16px 18px;border-radius:11px}
+.cold{background:#f0f5ff;--accent:#4870ed}
+.warm{background:#fff7ea;--accent:#e89a1f}
+.season>div,.rule-block h3{gap:7px;font-size:14px;color:#35435d}
+.season svg,.rule-block svg{color:var(--accent)}
+.season strong{display:inline-block;margin:10px 5px 0 0;font:600 22px Arial,sans-serif;color:var(--dark)}
+.season em{margin-left:auto;font-size:11px;font-style:normal;background:white;color:var(--accent);padding:2px 7px;border-radius:6px}
+.wk-current{gap:7px;color:#50617d;font-size:13px;padding:21px 0 11px}
+.wk-current svg{color:#149c84}
+.wk-current b{margin-left:auto;font:600 16px Arial,sans-serif;color:#119579}
+.week-side p{font-size:12px;line-height:1.85;color:#74839a}
+.week-side>small{margin-top:auto;padding-top:15px;line-height:1.5}
+.wk-tools{gap:8px;flex-wrap:wrap;font-size:12px}
+.wk-date{position:relative;flex-direction:row;color:var(--text);gap:6px;font:13px Arial,sans-serif;white-space:nowrap}
+.wk-date input{position:absolute;inset:-5px 0 auto;opacity:0;height:26px;cursor:pointer}
+.wk-date input::-webkit-calendar-picker-indicator{position:absolute;inset:0;width:100%;height:100%;cursor:pointer}
+.wk-tools label.checkbox{margin-right:7px}
+.wk-tools .link{margin-left:6px}
+.week-table .panelhead{flex-wrap:wrap;padding-top:14px;padding-bottom:14px}
+.week-table .tag.red{color:#ea524b}
+.rule-block .between label{flex-direction:row;font-size:12px;white-space:nowrap}
+.rule-block select{font-size:13px;width:90px;height:32px;padding:0 8px}
+.rule-block .fields{margin-top:15px}
+.rule-block .fields label{font-size:12px}
+.wk-preview,.wk-check{padding:12px 15px;border-radius:9px;font-size:13px;line-height:1.7}
+.wk-preview{color:#4b62a1;background:#f1f5ff;display:grid;gap:2px}
+@media(max-width:1140px){
+ .week-layout{grid-template-columns:minmax(0,1fr) 280px}
+ .wk-key{gap:11px;font-size:11px}
+ .wk-summary strong{font-size:22px}
+ .wk-summary>div+div{padding-left:10%}
+ .week-plot{font-size:10px}
+ .wk-column .skip{display:none}
+}
+@media(max-width:950px){
+ .week-layout{grid-template-columns:1fr}
+ .seasons{grid-template-columns:1fr 1fr}
+ .week-bar .actions{gap:7px}
+ .week-bar select{width:230px}
+}
+@media(max-width:650px){
+ .week-bar label,.week-bar .actions{width:100%}
+ .week-bar .btn,.week-bar select{flex:1}
+ .wk-summary strong{font-size:20px}
+ .wk-summary span,.wk-summary>div{font-size:11px}
+ .wk-summary>div+div{padding-left:10px}
+ .wk-key{gap:9px;font-size:10px}
+ .wk-key span{gap:4px}
+ .wk-key i{width:11px}
+ .week-plot{min-height:172px;margin-left:calc(var(--tick-width) - 12px);margin-right:10px}
+ .week-plot .gridline span{right:calc(100% + 6px)}
+ .week-tip{font-size:10px;padding:6px;max-width:124px}
+ .wk-note{font-size:12px}
+ .week-side .season{padding:11px}
+ .season strong{font-size:18px}
+ .season small{font-size:10px}
+ .season>div{gap:4px}
+ .season em{display:none}
+ .wk-tools{gap:6px}
+ .wk-tools .link{margin:0}
+ .wk-tools .checkbox{order:1}
+ .wk-tools .link:last-child{order:2;margin-left:auto}
+ .wk-tools .wk-date{flex:1}
+ .week-side>small{padding-top:7px}
+ .rule-block{padding:12px}
+ .week-table .panelhead{align-items:flex-start}
+}
+@media(min-width:1141px) and (max-width:1210px){.week-plot{font-size:11px}}
+@media(max-width:385px){.wk-key{column-gap:6px}.wk-summary strong{font-size:17px}.season>div small{font-size:9px}.season svg{display:none}.wk-summary>div+div{padding-left:6px}.week-bar{padding:12px}.wk-key i{width:8px}}

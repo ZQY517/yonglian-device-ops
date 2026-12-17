@@ -1,0 +1,38 @@
+# Local account and service configuration
+.env
+.env.*
+!.env.example
+.dev.vars*
+.wrangler/
+.d1/
+wrangler.jsonc
+wrangler.toml
+.npmrc
+*.key
+*.pem
+*.pfx
+
+# Databases, exports and local dependencies
+data/
+*.db
+*.db-*
+*.sqlite*
+*.log
+*.zip
+*.whl
+wheels-win310/
+node_modules/
+dist/
+DeviceOps/static/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.venv/
+venv/
+.coverage
+
+# Editors and OS
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/

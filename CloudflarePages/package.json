@@ -1,0 +1,24 @@
+{
+  "name": "yonglian-device-ops-pages",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc --noEmit && vite build && esbuild worker.js --bundle --format=esm --platform=browser --minify --outfile=dist/_worker.js",
+    "seed:local": "wrangler d1 execute DB --local --persist-to ../.d1 --file=bootstrap.sql",
+    "preview": "wrangler pages dev dist --persist-to ../.d1",
+    "publish:pages": "wrangler pages deploy dist --branch main"
+  },
+  "dependencies": {
+    "@types/react": "18.3.18",
+    "@types/react-dom": "18.3.5",
+    "lucide-react": "0.468.0",
+    "qrcode": "1.5.4",
+    "react": "18.3.1",
+    "react-dom": "18.3.1",
+    "typescript": "5.7.3",
+    "vite": "6.4.3",
+    "wrangler": "4.175.0",
+    "esbuild": "0.28.2"
+  }
+}

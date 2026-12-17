@@ -1,0 +1,41 @@
+# 永联物业设备全生命周期数智化平台 · Cloudflare Pages 版
+
+前端使用 React 和 TypeScript，Pages 的 `_worker.js` 处理 `/api/` 接口，数据保存在 D1。部署时只发布构建生成的 `dist` 目录。
+
+[公开看板](https://xunwei-ops-demo.pages.dev/) · [03 组手机巡检](https://xunwei-ops-demo.pages.dev/inspect/3)
+
+## 每周能耗
+
+在[能耗优化](https://xunwei-ops-demo.pages.dev/#weekly)中选择设备。管理员点「设置基准」填写冬夏两季的起始月份、每周最低和最高用电量。操作员点「录入周能耗」，选择统计周内任意一天，录入整周合计（kWh）。可补录和修正，系统保留修改前后的记录。
+
+- CP-001 示例按周一归季。11 月至次年 4 月为冬季，170–230 kWh/周。5–10 月为夏季，220–280 kWh/周。示例取值可修改，不代表实际设备额定指标。
+- 绿色区域含上下限。超过上限或低于下限产生周能耗预警。未录入周留空。蓝线是每周实测，虚线是前 4 个自然周中同季、同一版基准内正常值的中位数。没有合格样本时取设定范围中点。虚线作为参考，不改变预警边界。
+- 首次设置也用于补录历史周。修改从本周起生效，已有本周读数自动复算。历史周保留其原有规则。修正读数后，图表按最新记录重算，历史快照保留当时的基线和操作员。
+- 点击「仅看异常」筛选，再点「预警」查看详情、关联维修。可在「历史查询」按周一日期查询周能耗，在「数据导出」下载两季基准和周读数。周能耗和日功耗独立记录，不会重复累计用电量。
+
+## 本机预览
+
+安装 Node.js 22.12+，进入 `CloudflarePages`。首次使用时，将 `wrangler.example.jsonc` 复制为 `wrangler.jsonc`，保留示例中的全零 ID 即可在本机预览。此配置已加入 Git 忽略列表。
+
+```sh
+npm ci
+npm run build
+npm run seed:local
+npm run preview
+```
+
+打开终端显示的地址。模拟数据库保存在仓库根目录的 `.d1` 中。只在首次建库时执行 `npm run seed:local`。示例包含 48 台设备、7 组、28 天日读数和 26 周用能记录。样例日期固定，可在「功耗分析」查看 2026-12-17 的记录，或在「能耗优化」向前翻页查看对应周。
+
+## 部署到自己的 Cloudflare 账号
+
+1. 使用已验证邮箱的账号运行 `npx wrangler login`，然后运行 `npx wrangler whoami` 确认目标账号。
+2. 运行 `npx wrangler d1 create yonglian-device-ops-db`。将返回的数据库名称和 ID 填入本地 `wrangler.jsonc` 的 `database_name` 和 `database_id`，保留绑定名 `DB`。
+3. 确认绑定的是新建空库后，运行一次 `npx wrangler d1 execute DB --remote --file=bootstrap.sql` 导入样例。更新网页时跳过这一步。
+4. 运行 `npx wrangler pages project create` 创建项目，选择唯一的项目名和生产分支 `main`。把 `wrangler.jsonc` 中的 `name` 改成相同的项目名。
+5. 运行 `npm run build` 和 `npm run publish:pages`。使用返回的 HTTPS 地址检查 `/api/health` 是否显示 `"ok":true`，再打开 `/inspect/3` 验证手机巡检页面。
+
+## 说明
+
+- 公共演示站允许所有访客查看、提交、修改和导出模拟记录，身份切换只用于演示。请勿录入真实姓名、敏感设备信息或密钥。
+- D1 使用 records 表分块保存分类记录，revisions 表控制并发写入。各浏览器共享同一份演示数据。公开版不连接真实飞书群，避免访客触发外部消息。
+- 此仓库未配置自动部署。将代码推送到 GitHub 不会更改现有的 Pages 站点。
