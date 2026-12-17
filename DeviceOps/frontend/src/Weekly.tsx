@@ -77,10 +77,11 @@ export function WeeklyPage({c,route}:{c:Ctx,route:Route}){
   const {u,s,go,open}=c,{label,gl}=look(s)
   const current=monday(s.today)
   const devices=s.devices.filter(d=>!d.retired)
-  const d=devices.find(v=>v.id===route.id)||devices.find(v=>v.code==='CP-001')||devices[0]
+  const d=devices.find(v=>v.id===route.id)||devices.find(v=>s.week_rules?.some(rule=>rule.device_id===v.id))||devices[0]
   const [n,setN]=useState(12)
   const [end,setEnd]=useState(route.filter?monday(route.filter):current)
   const [only,setOnly]=useState(false)
+  if(!s.week_rules)return <Empty text="当前连接的是旧版本服务，请运行新版 start.cmd 并使用新打开的页面。"/>
   if(!d)return <Empty text="请先在设备台账添加在用设备"/>
   const id=d.id,admin=u.role==='管理员'
   const rules=ruleAt(s,id,end)

@@ -19,12 +19,25 @@ export function Tabs({items,now,set}:{items:string[],now:string,set:(v:string)=>
 export function Page({c,route}:{c:Ctx,route:Route}){
   const {s,u,open,go,refresh}=c,{group,type,gl,gn,label,groups,groupDevices,inspected,status,target}=look(s)
   const [q,search]=useState(''),[st,filter]=useState(route.filter||''),[gid,groupSet]=useState(''),[tid,typeSet]=useState(''),[kind,kindSet]=useState(''),[view,setView]=useState('设备级')
-  const groupList=<Select all="全部分组" list={s.groups.map(g=>[String(g.id),gn(g.id)])} value={gid} set={groupSet}/>
+  const groupList=<Select all="全部分组" list={s.groups.filter(g=>route.page!==1||!tid||g.type_id===Number(tid)).map(g=>[String(g.id),gn(g.id)])} value={gid} set={groupSet}/>
   const typeList=<Select all="全部类型" list={s.types.map(t=>[String(t.id),t.name])} value={tid} set={typeSet}/>
   const match=(id:number|null,g:number)=>(!gid||Number(gid)===g)&&(!tid||Number(tid)===group(g)?.type_id)&&(!q||label(id).toLowerCase().includes(q.trim().toLowerCase()))
   if(route.page===1){
     const devices=s.devices.filter(d=>match(d.id,d.group_id)&&(!st||statuses[status(d)]===st))
-    return <section className="panel"><div className="toolbar"><Query q={q} set={search}/>{typeList}{groupList}<Select all="全部状态" list={statuses} value={st} set={filter}/><small>共 {devices.length} 台</small></div>
+    const counts=new Map<number,number>()
+    for(const d of s.devices){
+      const key=group(d.group_id)?.type_id
+      if(key)counts.set(key,(counts.get(key)||0)+1)
+    }
+    return <section className="panel">
+      <div className="device-types" role="group" aria-label="按设备类型筛选">
+        {[{id:0,name:'全部设备'},...s.types].map(t=>
+          <button key={t.id} type="button" aria-pressed={Number(tid)===t.id}
+            onClick={()=>{typeSet(t.id?String(t.id):'');groupSet('')}}>
+            {t.name}<span>{t.id?(counts.get(t.id)||0):s.devices.length}</span>
+          </button>)}
+      </div>
+      <div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部状态" list={statuses} value={st} set={filter}/><small>共 {devices.length} 台</small></div>
       <Table cols={['设备名称 / 编号','设备类型','分组','安装位置','耗损率','设备状态','操作']}>{devices.map(d=><tr key={d.id} onClick={()=>open({type:'设备详情',id:d.id})}>
         <td><b>{d.name}</b><small>{d.code}</small></td><td>{type(group(d.group_id)?.type_id)}</td><td>{gl(d.group_id)}</td><td>{d.location}</td>
         <td>{d.wear==null?'未录入':<span className={d.wear>=70?'danger':''}>{num(d.wear)}%</span>}</td>

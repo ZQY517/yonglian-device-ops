@@ -84,7 +84,7 @@ def record(db,did,day,value,op,t,notify=None,recheck=False):
     return s.get(db,'weekly',key)
 
 def sample(db):
-    d=db.execute("SELECT id FROM devices WHERE code='CP-001' AND retired=0").fetchone()
+    d=db.execute("SELECT id FROM devices WHERE code='PWB-001' AND retired=0").fetchone()
     if not d or db.execute('SELECT 1 FROM week_rules LIMIT 1').fetchone():
         return
     start=monday(date.fromisoformat(s.today()))

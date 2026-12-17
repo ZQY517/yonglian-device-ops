@@ -2,22 +2,79 @@
 from datetime import datetime,timedelta
 import store as s
 
+# Keep the original device IDs and group slots so QR links and readings remain valid.
+CATALOG = [
+    ("排污泵", "PWB", "50WQ15-15-1.5", 24, 31, "集水井"),
+    ("变压器", "BYQ", "SCB14-800/10", 10, 18, "变配电室"),
+    ("消防泵", "XFB", "XBD6.0/20G", 10, 18, "消防泵房"),
+    ("电梯", "DT", "TKJ1000/1.75", 2, 18, "单元楼"),
+    ("高压进线柜", "GYG", "KYN28A-12", 2, 46, "高压配电室"),
+]
+
+def equipment(category, number):
+    name, prefix, model, _, _, site = category
+    area = "ABC"[min((number-1)//10, 2)]
+    location = f"{number} 号楼 · 1 单元" if name == "电梯" else f"{area} 区 · {site}"
+    return dict(code=f"{prefix}-{number:03d}",name=f"{name} {number:02d}",model=model,location=location)
+
+def upgrade_catalog(db):
+    """Upgrade only the unchanged legacy demo inventory, never a custom ledger."""
+    old = [("离心泵","CP","ISG-80",24), ("排风机","EF","F4-72",22), ("空压机","AC","GA-15",2)]
+    if [tuple(r) for r in db.execute("SELECT id,name FROM types ORDER BY id")] != list(enumerate([r[0] for r in old],1)):
+        return
+    layout = [tuple(r) for r in db.execute("SELECT id,type_id FROM groups_ ORDER BY id")]
+    if layout != list(enumerate([1,1,1,2,2,2,3],1)):
+        return
+    expected = []
+    gid = 0
+    for name, prefix, model, count in old:
+        for i in range(1,count+1):
+            if i % 10 == 1:
+                gid += 1
+            expected.append((len(expected)+1, f"{prefix}-{i:03d}", f"{name} {i:02d}", model,
+                             gid, f"{'ABC'[(gid-1)%3]} 区 · {gid} 号线"))
+    if [tuple(r) for r in db.execute("SELECT id,code,name,model,group_id,location FROM devices ORDER BY id")] != expected:
+        return
+    op, t = "演示数据", s.now()
+    did = 0
+    for tid, category in enumerate(CATALOG,1):
+        name = category[0]
+        if tid <= len(old):
+            s.change(db,"types",tid,name=name)
+        else:
+            s.add(db,"types",id=tid,name=name)
+        s.log(db,"types",tid,"修改类型" if tid<=len(old) else "新增类型",name,op,t)
+        for i in range(1,category[3]+1):
+            did += 1
+            gid = expected[did-1][4]
+            if i == 1 and layout[gid-1][1] != tid:
+                s.change(db,"groups_",gid,type_id=tid)
+                s.log(db,"groups_",gid,"调整分组类型",name,op,t)
+            info = equipment(category,i)
+            s.change(db,"devices",did,**info)
+            s.log(db,"devices",did,"修改设备",info["name"],op,t)
+    # Re-evaluate affected comparisons without adding readings or sending notifications.
+    for day, in db.execute("SELECT DISTINCT day FROM power WHERE group_id IN (4,5,6) ORDER BY day").fetchall():
+        for r in s.analysis(db,day):
+            if r["group_id"] in (4,5,6):
+                s.evaluate(db,s.UNIT if r["device_id"] else s.GROUP,r["device_id"],r["group_id"],day,
+                           r["value"],r["baseline"],r["threshold"],r["refs"],r["status"]=="异常",op,t,None)
+
 def seed(db):
     base=datetime.now(s.CST).replace(microsecond=0)
     def at(days, h=8, m=0):
         return (base-timedelta(days=days)).replace(hour=h,minute=m,second=0).isoformat()
     def ago(minutes):
         return max(base.replace(hour=0,minute=0,second=0),base-timedelta(minutes=minutes)).isoformat()
-    categories=[("离心泵","CP","ISG-80",24,31),("排风机","EF","F4-72",22,18),("空压机","AC","GA-15",2,46)]
     loads={}
-    for name,code,model,n,load in categories:
+    for category in CATALOG:
+        name,_,_,n,load,_=category
         tid=s.add(db,"types",name=name)
         s.log(db,"types",tid,"新增类型",name,"陈明",at(42))
         for j in range(1,n+1):
             t=at(40-(j%7))
             gid=s.group_for(db,tid,"陈明",t)
-            did=s.add(db,"devices",code=f"{code}-{j:03d}",name=f"{name} {j:02d}",model=model,
-                      location=f"{'ABC'[(gid-1)%3]} 区 · {gid} 号线",group_id=gid,created=t)
+            did=s.add(db,"devices",**equipment(category,j),group_id=gid,created=t)
             loads[did]=load
             s.log(db,"devices",did,"新增设备",name,"陈明",t)
             s.record_wear(db,did,(j*17+gid)%55+8,"陈明",at(29))

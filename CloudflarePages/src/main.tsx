@@ -12,7 +12,7 @@ const icons=[LayoutDashboard,Boxes,ClipboardCheck,ChartNoAxesCombined,Bell,Wrenc
 const scan=Number(location.pathname.match(/^\/inspect\/(\d+)/)?.[1]||0)
 const initial:User=JSON.parse(localStorage.getItem('xw-user')||'null')||{operator:scan?'巡检员':'陈明',role:scan?'操作员':'管理员'}
 function App(){
-  const [route,jump]=useState<Route>({page:scan?9:location.hash==='#weekly'?10:0,id:scan})
+  const [route,jump]=useState<Route>({page:scan?9:location.hash==='#weekly'?10:location.hash==='#devices'?1:0,id:scan})
   const {page}=route
   const [u,setU]=useState<User>(initial),[s,set]=useState<State>()
   const [m,open]=useState<Modal|null>(null),[busy,saving]=useState(false),[err,error]=useState('')
@@ -31,7 +31,7 @@ function App(){
   }
   function go(page:number,filter?:string,id?:number){
     open(null);sidebar(false);menuSet(false);jump({page,filter,id})
-    if(page!==9)history.replaceState(null,'',page===10?'/#weekly':'/')
+    if(page!==9)history.replaceState(null,'',page===10?'/#weekly':page===1?'/#devices':'/')
     if(page!==3&&selected.current)refresh('')
     window.scrollTo(0,0)
   }

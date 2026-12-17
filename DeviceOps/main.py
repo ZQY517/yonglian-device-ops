@@ -23,7 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import store as s
 import weekly
-from sample import seed
+from sample import seed, upgrade_catalog
 
 def initialize():
     s.DB.parent.mkdir(exist_ok=True,parents=True)
@@ -31,14 +31,15 @@ def initialize():
         db.executescript(s.SCHEMA)
         weekly.initialize(db)
     with s.session(True) as db:
-        if not db.execute("PRAGMA user_version").fetchone()[0]:
-            if os.getenv("DEVICE_SEED","1")!="0":
+        version=db.execute("PRAGMA user_version").fetchone()[0]
+        if version < 3:
+            if version == 0 and os.getenv("DEVICE_SEED","1")!="0":
                 seed(db)
-            db.execute("PRAGMA user_version=1")
-        if db.execute("PRAGMA user_version").fetchone()[0]==1:
-            if os.getenv("DEVICE_SEED","1")!="0" and db.execute("SELECT 1 FROM alerts WHERE delivery='演示数据' LIMIT 1").fetchone():
+            if version in (1,2) and db.execute("SELECT 1 FROM alerts WHERE delivery='演示数据' LIMIT 1").fetchone():
+                upgrade_catalog(db)
+            if version < 2 and os.getenv("DEVICE_SEED","1")!="0" and db.execute("SELECT 1 FROM alerts WHERE delivery='演示数据' LIMIT 1").fetchone():
                 weekly.sample(db)
-            db.execute("PRAGMA user_version=2")
+            db.execute("PRAGMA user_version=3")
 
 @asynccontextmanager
 async def lifespan(app):

@@ -159,6 +159,18 @@ select{cursor:pointer;padding-right:24px}
 .toolbar,.summary{padding:19px var(--pad);flex-wrap:wrap;color:var(--text);font-size:13px;gap:10px}
 .summary{border-top:1px solid var(--line);padding-top:12px;padding-bottom:12px}
 .toolbar small{margin-left:auto}
+.device-types{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:18px var(--pad) 0}
+.device-types button{display:flex;align-items:center;justify-content:center;gap:8px;border:1px solid var(--line);padding:8px 14px;border-radius:8px;color:var(--text);font-weight:500;overflow-wrap:anywhere}
+.device-types span{font-size:12px;font-weight:600;line-height:19px;min-width:22px;padding:0 5px;border-radius:5px;background:#f0f3f9}
+.device-types button:hover{background:#f6f8ff;color:var(--blue)}
+.device-types button[aria-pressed=true]{color:var(--blue);border-color:#b4c2ff;background:#eef2ff;font-weight:600}
+.device-types button[aria-pressed=true] span{background:#dce4ff}
+@media(max-width:600px){
+ .device-types{display:grid;grid-template-columns:repeat(3,1fr);gap:7px;padding-top:14px}
+ .device-types button{padding:9px 2px;gap:4px;font-size:13px}
+ .device-types span{min-width:16px;padding:0 3px;font-size:11px}
+}
+@media(max-width:370px){.device-types{grid-template-columns:repeat(2,1fr)}}
 .toolbar select,.toolbar input{width:auto;max-width:190px;font-size:13px}
 .toolbar input[placeholder="操作员"]{max-width:115px}
 .query{padding:0 10px;border:1px solid #dfe5ee;border-radius:8px;color:var(--muted)}

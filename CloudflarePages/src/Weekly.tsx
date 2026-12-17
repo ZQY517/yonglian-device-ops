@@ -77,7 +77,7 @@ export function WeeklyPage({c,route}:{c:Ctx,route:Route}){
   const {u,s,go,open}=c,{label,gl}=look(s)
   const current=monday(s.today)
   const devices=s.devices.filter(d=>!d.retired)
-  const d=devices.find(v=>v.id===route.id)||devices.find(v=>v.code==='CP-001')||devices[0]
+  const d=devices.find(v=>v.id===route.id)||devices.find(v=>s.week_rules.some(rule=>rule.device_id===v.id))||devices[0]
   const [n,setN]=useState(12)
   const [end,setEnd]=useState(route.filter?monday(route.filter):current)
   const [only,setOnly]=useState(false)

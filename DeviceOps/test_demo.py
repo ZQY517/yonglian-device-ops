@@ -137,3 +137,21 @@ def test_weekly_ranges_and_notifications(demo):
     assert len(sent)==2 and '偏低' in sent[1]['content']['text']
     assert len(client.get('/api/export?table=weekly').json()['weekly'])==9
     assert client.post('/api/weekly',json={'operator':'甲','device_id':2,'day':'2025-06-01','value':100}).status_code==400
+
+def test_property_equipment_demo(tmp_path,monkeypatch):
+    monkeypatch.setattr(s,"DB",tmp_path/"catalog.db")
+    monkeypatch.setenv("DEVICE_SEED","1")
+    monkeypatch.delenv("FEISHU_WEBHOOK",raising=False)
+    with TestClient(app) as client:
+        data=client.get("/api/state").json()
+        assert [t["name"] for t in data["types"]]==["排污泵","变压器","消防泵","电梯","高压进线柜"]
+        assert [g["type_id"] for g in data["groups"]]==[1,1,1,2,3,4,5]
+        slots=[d["group_id"] for d in data["devices"]]
+        assert [slots.count(i) for i in range(1,8)]==[10,10,4,10,10,2,2]
+        assert [d["code"] for d in data["devices"] if d["code"].endswith("-001")]==[
+            "PWB-001","BYQ-001","XFB-001","DT-001","GYG-001"]
+        assert len(data["weekly"])==26 and all(w["device_id"]==1 for w in data["weekly"])
+        refs={r["device_id"]:r["refs"] for r in data["analysis"] if r["device_id"]}
+        assert [refs[i] for i in (1,25,35,45,47)]==[23,9,7,1,1]
+        assert all(r["status"]=="样本不足" for r in data["analysis"] if r["group_id"] in (6,7))
+        assert next(a["refs"] for a in data["alerts"] if a["device_id"]==30)==9
