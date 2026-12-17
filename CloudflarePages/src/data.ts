@@ -25,7 +25,7 @@ export const rate=(n:number,t:number)=>t?num(100*n/t,1)+'%':'—'
 export const kinds=['耗损告警','设备功耗','分组功耗','周能耗预警','巡检告警']
 export const statuses=['无待办','待排查','维修中','已退役']
 export const colors=['#4666f6','#ffac36','#19c2a0','#dce3f0']
-export const pages=['运维总览','设备台账','巡检管理','功耗分析','告警中心','维修管理','历史查询','数据导出','系统设置','分组巡检','能耗优化','健康档案','AI 问诊','节能知识库']
+export const pages=['运维总览','设备台账','巡检管理','功耗分析','告警中心','维修管理','历史查询','数据导出','系统设置','分组巡检','能耗优化','健康档案','AI 问诊','知识库']
 export type Route={page:number,filter?:string,id?:number}
 export type Modal={type:string,id?:number,gid?:number,rid?:number,event?:EventRow,mode?:string}
 export type Ctx={s:State,u:User,open:(m:Modal|null)=>void,go:(page:number,filter?:string,id?:number)=>void,save:(api:string,body:object,msg?:string)=>Promise<boolean>,changeUser:(u:User)=>void,refresh:(day?:string)=>Promise<void>,toast:(msg:string)=>void}
