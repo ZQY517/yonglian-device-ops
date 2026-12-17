@@ -6,6 +6,22 @@ import {deviceFacts,queryPlan} from './context.js'
 import {query} from './read.js'
 import {mutate} from './engine.js'
 const fixture=JSON.parse(fs.readFileSync('site/demo.json','utf8'))
+const guides=JSON.parse(fs.readFileSync('src/inspection-standards.json','utf8'))
+assert.deepEqual(guides.map(g=>g.type).sort(),fixture.types.map(t=>t.name).sort())
+for(const {id,name} of fixture.types){
+  const guide=guides.find(g=>g.type===name)
+  assert.ok(guide.safety.trim()&&guide.items.length>0)
+  assert.equal(new Set(guide.items.map(i=>i.title)).size,guide.items.length)
+  const examples={}
+  for(const item of guide.items){
+    for(const key of ['title','normal','method','action'])assert.ok(item[key].trim())
+    Object.assign(examples,item.examples)
+  }
+  const groups=fixture.groups.filter(g=>g.type_id===id).map(g=>g.id)
+  const rows=fixture.alerts.filter(a=>a.kind==='巡检告警'&&groups.includes(a.group_id))
+  assert.deepEqual(examples,Object.fromEntries(rows.map(a=>[a.metric,a.threshold+' '+a.unit])),name)
+}
+console.log('PASS inspection standards and example limits for all device types')
 const db=structuredClone(fixture)
 const extra=new Set(fixture.alerts.filter(a=>a.fault_type).flatMap(a=>[a.inspection_id,a.recheck_id]))
 fixture.inspections=fixture.inspections.filter(r=>!extra.has(r.id))

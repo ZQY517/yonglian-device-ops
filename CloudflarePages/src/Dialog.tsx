@@ -4,6 +4,7 @@ import {type Ctx,type Modal,type User,dt,num,look,kinds,statuses} from './data'
 import {Kind,Tag,Empty,Reason} from './Dashboard'
 import {StateForm,Properties} from './Health'
 import {Experience} from './Advice'
+import {InspectionStandards} from './InspectionStandards'
 import {needsReview,reviewState} from './model'
 import {groupQR,groupURL,standalone} from './service'
 import {RuleFields,WeekFields} from './Weekly'
@@ -270,17 +271,19 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
       return <>{info([['操作',e.action],['操作员',e.operator],['记录时间',e.time.replace('T',' ').slice(0,19)],['说明',e.detail]])}<p>当时保存的完整记录</p><pre>{JSON.stringify(e.snapshot,null,2)}</pre></>
     }
     if(title==='使用帮助')return <>
-      <h3>01　建档与巡检</h3><p>在设备台账维护类型与设备。使用「巡检二维码」打开对应分组，记录整组结果。发现异常后逐台排查，并使用演示姓名。</p>
+      <h3>01　建档与巡检</h3><p>在设备台账维护类型与设备。使用「巡检二维码」打开对应分组，点「设备巡检标准查询」查看本组检查项目，返回后提交分组巡检。发现异常后逐台排查，并使用演示姓名。</p>
       <h3>02　录入与比较</h3><p>在总览选择「数据录入」。管理员逐台填写耗损率，达到 70% 即告警。日用电仅与同类型、同日的其他设备或组比较，至少要有 3 台或 2 组参照。</p>
       <h3>03　能耗优化</h3><p>选设备后设置冬夏季周用电范围，每周填一次合计值。上下限均算正常，低于下限标记异常，高于上限须人工复核。</p>
       <h3>04　问诊与评估</h3><p>在「AI 问诊」描述排污泵异响并回答追问，回写健康档案。仅运行设备可在「健康档案」试算和保存评分。公开演示请使用模拟数据。</p>
       <h3>05　处理与追溯</h3><p>在告警详情中登记维修，再到维修管理复核。历史查询可按日期、设备、分组、人员和告警类型筛选与导出。</p>
       {button('查看系统设置',()=>go(8),true)}</>
   }
+  const standards=title==='设备巡检标准查询'
   return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)open(null)}}>
-    <div className="dialog" role="dialog" aria-modal="true" aria-label={title}>
+    <div className={standards?'dialog standards-dialog':'dialog'} role="dialog" aria-modal="true" aria-label={title}>
       <div className="panelhead"><h2>{title}</h2><button className="iconbtn" aria-label="关闭" onClick={()=>open(null)}><X size={20}/></button></div>
-      <form onSubmit={form}>{contents()}{(error||warn)&&<div role="alert" className="error">{error||warn}</div>}</form>
+      {standards?<InspectionStandards current={type(group(m.gid)?.type_id)} groupName={gl(m.gid)} close={()=>open(null)}/>:
+        <form onSubmit={form}>{contents()}{(error||warn)&&<div role="alert" className="error">{error||warn}</div>}</form>}
     </div>
   </div>
 }

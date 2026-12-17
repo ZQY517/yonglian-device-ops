@@ -1,5 +1,5 @@
 import {useState,useEffect, type ReactNode} from 'react'
-import {QrCode,Search,ChevronRight,ClipboardCheck,Download,ChevronLeft,ArrowLeft,FileJson,FileSpreadsheet,UserRound,Send,Database,ScanLine,Building2, Zap} from 'lucide-react'
+import {QrCode,Search,ChevronRight,ClipboardCheck,Download,ChevronLeft,ArrowLeft,FileJson,FileSpreadsheet,UserRound,Send,Database,ScanLine,Building2, Zap,BookOpen} from 'lucide-react'
 import {type Ctx,type Route,type EventRow,look,api,statuses,kinds,num,dt} from './data'
 import {states,operating,currentAssessment,careEvents,reviewState} from './model'
 import {exportClick,standalone} from './service'
@@ -110,6 +110,7 @@ export function GroupPage({c,id}:{c:Ctx,id:number}){
       <p>{s.today} · {groupDevices(id).length} 台在用设备</p>
       {r&&<p>{r.time.slice(11,16)}　{r.operator} · {r.note||'已完成组巡检'}</p>}
       <button className="btn primary full" onClick={()=>open({type:'分组巡检',gid:id})}><ScanLine size={18}/>提交分组巡检</button>
+      <button className="btn soft full" onClick={()=>open({type:'设备巡检标准查询',gid:id})}><BookOpen size={18}/>设备巡检标准查询</button>
     </section>
     <section className="panel"><div className="panelhead"><h2>逐台排查</h2><button className="link" onClick={()=>open({type:'录入用电量',gid:id})}>录入用电量</button></div>
       {groupDevices(id).map(d=>{
