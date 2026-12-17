@@ -35,7 +35,7 @@ const dated=nextQuestions('排污泵',{...energy,suggestions:['上周能耗为�
 assert.match(dated[0],/2026-11-23 当周能耗为何偏高/)
 assert.doesNotMatch(dated.join(' '),/上周能耗为何偏高|逾期|11-29/)
 const ranking=nextQuestions('排污泵',{question:'对比最近四周能耗与季节基准，哪一周偏离最多？',
-  suggestions:['哪周用电偏差最大？'],facts:{rows:[
+  suggestions:['哪周用电偏差最大？','确认下周巡检计划？','检查轴承温度趋势？'],facts:{rows:[
     {label:'周能耗',detail:'统计周起始日 2026-11-23 · 254 kWh · 冬季 170–230 kWh · 偏高'},
     {label:'周能耗',detail:'统计周起始日 2026-12-14 · 145 kWh · 冬季 170–230 kWh · 偏低'}
   ]}},[])

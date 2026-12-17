@@ -113,9 +113,11 @@ export function nextQuestions(type:string,turn:Turn,previous:Turn[],alert?:Alert
   const seen=new Set(previous.flatMap(t=>t.suggestions||[]).map(key))
   const recent=new Set((previous[previous.length-1]?.suggestions||[]).map(key))
   const choices=new Map<string,string>()
-  const themes=[/能耗|耗电|用电|功耗|周报|基准/,/工单|维修|检修|返修|维保/,/耗损率/,/健康分|评分/]
+  const themes=[/能耗|耗电|用电|功耗|周报|基准/,/工单|维修|检修|返修|维保/,/耗损率/,/健康分|评分/,/巡检|点检/,/排班|计划|排期/]
+  const weeklyOnly=labels.length>0&&labels.every(label=>label==='周能耗')
   const generated=(turn.suggestions||[]).filter(text=>typeof text==='string'&&
-    !/本周|这周|上周|上上周|上个月|昨天|今天|昨日|今日/.test(text)&&
+    !/[本这上下前后]个?周|[上下]个月|[昨今明][天日]/.test(text)&&
+    (!weeklyOnly||/能耗|耗电|用电|电量|功耗|节能|周报|基准|偏差|偏离|超标|偏高|偏低|越界|上下限|季节/.test(text))&&
     !themes.some(re=>re.test(text)&&!re.test(topic)))
   for(const text of [...grounded.slice(0,1),...generated,...grounded.slice(1),...candidates]){
     if(typeof text!=='string'||!/[?？]$/.test(text)||text.length>32||unsafe.test(text))continue
