@@ -4,8 +4,8 @@ import {build} from 'esbuild'
 import {mutate} from './engine.js'
 import {query} from './read.js'
 import {rangeFor} from './src/weekly-model.js'
-const bundle=await build({stdin:{contents:"export * from './src/model.ts';export * from './src/diagnosis.ts';export * from './src/questions.ts'",resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false})
-const {sampleInputs,initial,score,config,interview,reportInputs,redFlags,prompts,causeLabel,alertQuestion,isSymptom}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const bundle=await build({stdin:{contents:"export * from './src/model.ts';export * from './src/diagnosis.ts';export * from './src/questions.ts'",resolveDir:process.cwd()},define:{'import.meta.env.MODE':'"test"'},platform:'node',bundle:true,format:'esm',write:false})
+const {sampleInputs,initial,score,config,interview,reportInputs,redFlags,prompts,alertDetail,alertQuestion,isSymptom}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const rows=[2,1,3,4,5].map(id=>({id,device_id:7,group_id:1,kind:'巡检告警',fault_type:'母排连接过热',
   day:'2026-12-01',time:'2026-12-10T10:0'+id+':00+08:00',value:26,unit:'°C',threshold:16,status:'已处理'}))
 rows.push({...rows[0],id:6,device_id:8},{...rows[0],id:7,device_id:null})
@@ -15,16 +15,29 @@ assert.equal(prompts(rows,7,1).canRotate,true)
 assert.deepEqual(prompts(rows,8,0).items.map(a=>a.id),[6])
 assert.deepEqual(prompts(rows,9,0),{items:[],canRotate:false})
 assert.equal(prompts(rows.slice(0,3),7,0).canRotate,false)
-const alert=rows[0],question=alertQuestion(alert,'变压器',false,'2026-12-10 10:02')
+const alert={...rows[0],metric:'接点温差'},question=alertQuestion(alert,'变压器',false)
 assert.match(question,/#2.*变压器.*2026-12-10 10:02.*母排连接过热.*原因/)
 assert.equal(isSymptom(question),false)
-assert.match(alertQuestion(alert,'变压器',false),/怎么处理/)
-assert.match(causeLabel(alert),/母排连接过热.*原因/)
-assert.match(causeLabel({...alert,fault_type:null,metric:'接点温差'}),/接点温差.*26 °C/)
-assert.match(causeLabel({kind:'耗损告警',value:72}),/72%/)
-assert.match(causeLabel({kind:'周能耗预警',value:145,threshold:170}),/低于下限/)
-assert.match(causeLabel({kind:'周能耗预警',value:255,threshold:230}),/超过上限/)
-assert.match(causeLabel({kind:'设备功耗',value:55}),/日用电量 55 kWh/)
+assert.match(question,/怎么处理.*复测/)
+assert.match(alertQuestion(alert,'变压器',true),/仅复盘历史/)
+for(const [fields,expected] of [
+  [alert,'母排连接过热 · 接点温差 26 °C，超出示例上限 16 °C'],
+  [{...alert,fault_type:null},'接点温差 26 °C，超出示例上限 16 °C'],
+  [{kind:'巡检告警',fault_type:'机械密封渗漏',metric:'油室含水率',unit:'%',value:4.8,threshold:2},'机械密封渗漏 · 油室含水率 4.8 %，超出示例上限 2 %'],
+  [{kind:'耗损告警',value:72,threshold:70},'耗损率 72%，达到 70% 阈值'],
+  [{kind:'周能耗预警',season:'冬季',value:145,threshold:170},'冬季周用电 145 kWh，低于下限 25 kWh'],
+  [{kind:'周能耗预警',season:'夏季',value:255,threshold:230},'夏季周用电 255 kWh，超上限 25 kWh'],
+  [{kind:'设备功耗',value:55,baseline:40},'用电量 55 kWh，超出基线 37.5%'],
+  [{kind:'设备功耗',value:55,baseline:0},'用电量 55 kWh，高于零基线'],
+  [{kind:'分组功耗',device_id:null,value:52.425,baseline:40.5915},'组均值 52.43 kWh，超出基线 29.2%']
+]){
+  const item={id:14,device_id:7,group_id:1,time:alert.time,day:alert.day,status:'待处理',...fields}
+  assert.equal(alertDetail(item).join(''),expected)
+  const sent=alertQuestion(item,'变压器',false)
+  assert.ok(sent.includes(expected))
+  assert.match(sent,/原因.*怎么处理/)
+  assert.equal(isSymptom(sent),false)
+}
 for(const weights of Object.values(config.templates))assert.equal(weights.reduce((n,v)=>n+v,0),100)
 const template='给排水 / 供配电'
 for(const [name,expected] of [

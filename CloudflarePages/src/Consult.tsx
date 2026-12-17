@@ -1,13 +1,13 @@
 import {useState,useEffect,useRef} from 'react'
 import {Bot,Send,ShieldCheck,ClipboardPlus,HeartPulse,Database,LoaderCircle,BookOpen,Activity,RefreshCw,ArrowUpRight} from 'lucide-react'
-import {type Ctx,type Route,look,dt} from './data'
+import {type Alert,type Ctx,type Route,look,dt} from './data'
 import {interview,identify,isSymptom,reportText} from './diagnosis'
 import {typeName,saveRecord,operating,currentAssessment} from './model'
 import {DevicePicker} from './Advice'
-import {Empty} from './Dashboard'
+import {Empty,Reason} from './Dashboard'
 import {service,standalone} from './service'
 import {askDevice,canRetry,modes,reasons,reportIssues,type Mode,type ModelStatus,type Turn} from './chat'
-import {prompts,alertQuestion,causeLabel} from './questions'
+import {prompts,alertQuestion} from './questions'
 import './consult.css'
 
 function ModelWait({mode}:{mode:Mode}){
@@ -110,7 +110,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  // Only an explicit alert action sets route.filter. Reloading the URL won't resubmit.
  useEffect(()=>{
    if(!related||!focus||!d)return
-   const timer=window.setTimeout(()=>send(alertQuestion(focus,typeName(s,d),!!d.retired)),0)
+   const timer=window.setTimeout(()=>askAlert(focus),0)
    return ()=>clearTimeout(timer)
  },[])
  if(!d||alertId&&!related)return <Empty text="告警与当前设备不匹配，请返回告警中心重新选择"/>
@@ -142,6 +142,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
      })
    }finally{controller.current=null}
  }
+ const askAlert=(a:Alert)=>send(alertQuestion(a,name,!!d.retired),false,a.id)
  const start=()=>{link(undefined);set([]);input('');warn('');rotate(0)}
  const archive=async()=>{
    if(!last?.answer||disabled||!last.facts||(!last.facts.rows.length&&!result))return
@@ -163,13 +164,14 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  const assessment=currentAssessment(s,d)
  const followUps=q?q.slice(1):['还有哪些未结工单？','最近四周能耗怎样？','下一步要核对什么？']
  const suggestions=!turns.length&&!focus?prompts(s.alerts,d.id,batch):null
+ const {target}=look(s)
  return <>
  <section className="panel care-bar"><DevicePicker c={c} page={12} id={d.id} retired={!!d.retired}/>
  <div className="inline wrap"><button className="btn" onClick={()=>go(11,'',d.id)}><HeartPulse size={16}/>健康档案</button><button disabled={disabled} className="btn soft" onClick={start}>重新问诊</button></div></section>
  <div className="consult-grid">
  <section className="panel care-pad chat">
   <h2 className="inline"><Bot size={21}/>巡检问诊助手</h2>
-  {focus&&<small>来自告警 #{focus.id}　·　{look(s).target(focus)}{!focus.device_id&&' · 按分组分析，所选设备仅为组内参考'}</small>}
+  {focus&&<small>来自告警 #{focus.id}　·　{target(focus)}{!focus.device_id&&' · 按分组分析，所选设备仅为组内参考'}</small>}
   {!!d.retired&&<small>设备已退役 · 仅供历史复盘</small>}
   {!turns.length&&<div className="ai-start">
     <b>想了解这台{name}的什么情况？</b>
@@ -192,10 +194,10 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
      </div>
      <div className="alert-choices" aria-live="polite">
        {suggestions.items.map(a=><button key={a.id} className="suggest" title={'告警 #'+a.id+' · '+a.status}
-         onClick={()=>send(alertQuestion(a,name,!!d.retired,dt(a.time)),false,a.id)}>
-         <span className="alert-device">{d.name} · {d.code}</span>
-         <time dateTime={a.time}>{dt(a.time)}</time>
-         <span className="alert-cause"><span>{causeLabel(a)}</span><ArrowUpRight size={16}/></span>
+         onClick={()=>askAlert(a)}>
+         <span className="alert-device">{target(a)}</span>
+         <span className="alert-meta"><time dateTime={a.time}>{dt(a.time)}</time><span>{a.kind}</span></span>
+         <span className="alert-cause"><span><Reason a={a}/></span><ArrowUpRight size={16}/></span>
        </button>)}
      </div>
    </div>:<small>这台设备暂无告警，可直接输入问题。</small>)}

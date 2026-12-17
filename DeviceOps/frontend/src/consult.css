@@ -42,10 +42,17 @@
 .alert-choices .suggest{display:flex;flex-direction:column;align-items:flex-start;gap:3px;min-width:0;border-radius:12px;padding:12px 14px;text-align:left;overflow-wrap:anywhere}
 .alert-choices .suggest:hover,.alert-choices .suggest:focus-visible{border-color:#8ba1ff;background:#f4f7ff}
 .alert-device{color:var(--dark);font-weight:600}
-.alert-choices time{color:#647692;font-size:12px}
+.alert-meta{display:flex;gap:4px 10px;flex-wrap:wrap;color:#647692;font-size:12px}
 .alert-cause{display:flex;width:100%;align-items:center;justify-content:space-between;gap:5px;margin-top:5px;font-size:14px}
-.alert-cause span{text-wrap:balance}
+.alert-cause>span{min-width:0;flex:1;text-wrap:pretty}
+.alert-cause b{font-weight:600}
+.alert-cause .danger{white-space:nowrap}
 .alert-cause svg{flex-shrink:0}
+@container (min-width:636px){
+ .alert-choices .suggest{position:relative;padding-inline:12px}
+ .alert-cause svg{position:absolute;right:12px;top:14px}
+ .alert-device{padding-right:20px}
+}
 @container (max-width:635px){
  .alert-choices{grid-template-columns:minmax(0,1fr);gap:8px}
  .alert-choices .suggest{flex-direction:row;flex-wrap:wrap;justify-content:space-between;align-items:baseline;gap:3px 8px;padding:10px 12px}

@@ -2,6 +2,7 @@ import {useState,useId} from 'react'
 import {ArrowDownRight, ArrowUpRight, ArrowRight, ChevronRight, Gauge, Zap, Layers3, Inbox, ChartSpline, ClipboardCheck} from 'lucide-react'
 import {type Alert, type State,type Ctx,look,num,dt,rate,kinds,colors,statuses} from './data'
 import {reviewState,needsReview} from './model'
+import {alertDetail} from './questions'
 import {Art} from './Art'
 
 export function Empty({text='暂无记录'}:{text?:string}){
@@ -19,10 +20,8 @@ export function Kind({kind}:{kind:string}){
   return <div className="kind"><span className={'ic '+['red','orange','purple','blue','orange'][idx]}><Icon size={16}/></span>{kind}</div>
 }
 export function Reason({a}:{a:Alert}){
-  if(a.kind==='巡检告警')return <>{a.fault_type&&<b>{a.fault_type} · </b>}{a.metric} <b className="danger">{num(a.value)} {a.unit}</b>，超出示例上限 {num(a.threshold)} {a.unit}</>
-  if(a.kind===kinds[3])return <>{a.season}周用电 {num(a.value)} kWh，<b className="danger">{a.value>a.threshold?'超上限':'低于下限'} {num(Math.abs(a.value-a.threshold))} kWh</b></>
-  if(a.kind===kinds[0])return <>耗损率 <b className="danger">{num(a.value)}%</b>，达到 {a.threshold}% 阈值</>
-  return <>{a.device_id?'用电量':'组均值'} {num(a.value)} kWh，{a.baseline?<><span>超出基线 </span><b className="danger">{rate(a.value-a.baseline,a.baseline)}</b></>:<b className="danger">高于零基线</b>}</>
+  const [fault,label,highlight,tail]=alertDetail(a)
+  return <>{fault&&<b>{fault}</b>}{label}<b className="danger">{highlight}</b>{tail}</>
 }
 export function AlertTable({c,items,brief=false}:{c:Ctx,items:Alert[],brief?:boolean}){
   const {s,open}=c,{target,gl,groupDevices}=look(s)

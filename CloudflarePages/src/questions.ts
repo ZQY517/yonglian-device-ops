@@ -1,4 +1,4 @@
-import {type Alert} from './data'
+import {type Alert,dt,num,rate} from './data'
 import {reviewState} from './model'
 
 const batchSize=3
@@ -10,28 +10,31 @@ export function prompts(alerts:Alert[],deviceId:number,batch:number){
   return {items,canRotate:own.length>batchSize}
 }
 
-export function causeLabel(a:Alert){
-  if(a.fault_type)return a.fault_type+'，是什么原因？'
-  const value=a.value+' '+(a.unit||'kWh')
-  if(a.kind==='耗损告警')return '耗损率达到 '+a.value+'%，是什么原因？'
-  if(a.kind==='周能耗预警')return '周用电量 '+value+'，为什么'+(a.value<a.threshold?'低于下限':'超过上限')+'？'
-  if(a.kind==='设备功耗')return '日用电量 '+value+'，为什么高于同类基线？'
-  if(a.metric)return a.metric+'达到 '+a.value+(a.unit?' '+a.unit:'')+'，为什么超限？'
-  return a.kind+'是什么原因引起的？'
+// Keep the displayed emphasis and the plain text sent to the assistant in sync.
+export function alertDetail(a:Alert):[fault:string,label:string,highlight:string,tail:string]{
+  const value=num(a.value)
+  if(a.kind==='巡检告警'){
+    const unit=a.unit?' '+a.unit:''
+    return [a.fault_type?a.fault_type+' · ':'',a.metric?a.metric+' ':'',value+unit,'，超出示例上限 '+num(a.threshold)+unit]
+  }
+  if(a.kind==='周能耗预警'){
+    const diff=a.value-a.threshold
+    return ['',(a.season||'')+'周用电 '+value+' kWh，',(diff>0?'超上限 ':'低于下限 ')+num(Math.abs(diff))+' kWh','']
+  }
+  if(a.kind==='耗损告警')return ['','耗损率 ',value+'%','，达到 '+a.threshold+'% 阈值']
+  const label=(a.device_id?'用电量':'组均值')+' '+value+' kWh，'
+  return a.baseline?['',label+'超出基线 ',rate(a.value-a.baseline,a.baseline),'']:['',label,'高于零基线','']
 }
 
-export function alertQuestion(a:Alert,type:string,retired:boolean,causeTime?:string){
+export function alertQuestion(a:Alert,type:string,retired:boolean){
   if(!['排污泵','变压器','消防泵','电梯','高压进线柜'].includes(type))type='其他设备'
-  const unit=a.unit||(a.kind==='耗损告警'?'%':'kWh')
   const scope=a.device_id?type+'设备 #'+a.device_id:type+'分组 #'+a.group_id+'（组均值）'
-  const subject=[a.kind,a.fault_type,a.metric].filter(Boolean).join(' · ')
-  const value=a.value+' '+unit
-  const limit=a.kind==='周能耗预警'&&a.lower!=null?'周基准范围 '+a.lower+'–'+a.upper+' kWh':
-    '阈值 '+Number(a.threshold.toFixed(4))+' '+unit
+  const limit=a.kind==='周能耗预警'&&a.lower!=null&&a.upper!=null?'周基准范围 '+a.lower+'–'+a.upper+' kWh':
+    a.kind==='设备功耗'||a.kind==='分组功耗'?'阈值 '+num(a.threshold,4)+' kWh':''
   const review=reviewState(a)
   const state=a.status+(review?' · '+review:'')
-  const context=(a.source==='演示补录'?'演示补录 · ':'')+scope+'，'+(causeTime||a.day)+'，'+subject+'，'+value+'，'+limit+'，'+state
+  const period=a.day&&a.day!==a.time.slice(0,10)?(a.kind==='周能耗预警'?'统计周起始日 ':'统计日 ')+a.day:''
+  const context=[(a.source==='演示补录'?'演示补录 · ':'')+scope,dt(a.time),period,a.kind,alertDetail(a).join(''),limit,state].filter(Boolean).join('，')
   const intro='请分析告警 #'+a.id+'（'+context+'）。'+(retired?'该设备已退役，仅复盘历史处理。':'')
-  if(causeTime)return intro+'这次告警是什么原因引起的？请结合关联记录说明依据，区分已确认的原因和待核实的推测。'
-  return intro+(a.status==='已处理'?'这类问题怎么处理？请结合这次的处置和复测记录，说明如何防止复发。':'这个问题怎么处理？请结合关联记录说明风险、排查要点和复核方法。')
+  return intro+'这次告警是什么原因引起的，怎么处理？'+(a.status==='已处理'?'请结合这次的处置和复测记录，说明如何防止复发。':'请结合关联记录区分已确认的原因和待核实的推测，说明风险、排查要点和复核方法。')
 }
