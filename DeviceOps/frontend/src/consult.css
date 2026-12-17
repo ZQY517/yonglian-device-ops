@@ -34,6 +34,7 @@
 .ai-compose .ask-form input{flex:1;width:0}
 .ai-compose .ask-form .btn{flex-shrink:0}
 .ai-compose .suggest{line-height:1.5}
+.follow-ups .suggest{max-width:100%;white-space:normal;overflow-wrap:anywhere;text-align:left}
 .alert-prompts{display:grid;gap:8px;container-type:inline-size}
 .alert-prompts .between{font-size:14px;color:var(--dark)}
 .alert-prompts .link{gap:5px}

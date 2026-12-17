@@ -165,6 +165,23 @@ def test_only_available_records(monkeypatch):
     assert not ai.lists_gaps({"answer": "当周用电超出冬季基准范围 [1]。"})
 
 
+def test_followup_questions(monkeypatch):
+    facts = dict(device="变压器", time=s.now(), start="", end="", counts=[],
+                 rows=[dict(label="日耗电量", detail="40 kWh"), dict(label="运行状态", detail="运行")])
+    answer = "本机日耗电量 40 kWh [1]。"
+
+    def reply(system, context, thinking):
+        assert "<next>" in system
+        return {"answer": answer + "\n<next>与同类中位数相差多少？|错误引用[2]？|用电趋势如何？</next>"}
+
+    monkeypatch.setattr(ai, "generate", reply)
+    result = ai.complete(facts, dict(question="这台设备的日耗电量是多少？"))
+    assert result["answer"] == answer
+    assert result["suggestions"] == ["与同类中位数相差多少？", "用电趋势如何？"]
+    assert result["facts"]["rows"] == facts["rows"][:1]
+    assert ai.split_suggestions(answer + "\n<next>不完整")["answer"] == answer
+
+
 def test_scope():
     assert ai.query_plan({"question": "查工单"}, {"sources": ["history"]})["sources"] == ["repairs"]
     assert ai.query_plan({"question": "昨天的日耗电"})["start"]

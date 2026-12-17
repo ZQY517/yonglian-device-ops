@@ -5,7 +5,7 @@ import {mutate} from './engine.js'
 import {query} from './read.js'
 import {rangeFor} from './src/weekly-model.js'
 const bundle=await build({stdin:{contents:"export * from './src/model.ts';export * from './src/diagnosis.ts';export * from './src/questions.ts'",resolveDir:process.cwd()},define:{'import.meta.env.MODE':'"test"'},platform:'node',bundle:true,format:'esm',write:false})
-const {sampleInputs,initial,score,config,interview,reportInputs,redFlags,prompts,alertDetail,alertQuestion,isSymptom}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const {sampleInputs,initial,score,config,interview,reportInputs,redFlags,prompts,alertDetail,alertQuestion,isSymptom,nextQuestions}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 const rows=[2,1,3,4,5].map(id=>({id,device_id:7,group_id:1,kind:'巡检告警',fault_type:'母排连接过热',
   day:'2026-12-01',time:'2026-12-10T10:0'+id+':00+08:00',value:26,unit:'°C',threshold:16,status:'已处理'}))
 rows.push({...rows[0],id:6,device_id:8},{...rows[0],id:7,device_id:null})
@@ -20,6 +20,34 @@ assert.match(question,/#2.*变压器.*2026-12-10 10:02.*母排连接过热.*原�
 assert.equal(isSymptom(question),false)
 assert.match(question,/怎么处理.*复测/)
 assert.match(alertQuestion(alert,'变压器',true),/仅复盘历史/)
+const contextual=nextQuestions('变压器',{question},[],alert)
+assert.equal(contextual.length,3)
+assert.match(contextual.join(' '),/接点温差/)
+assert.match(contextual.join(' '),/母排连接过热/)
+const energy={question:'最近四周能耗怎样？',facts:{rows:[{label:'周能耗',detail:'冬季用电'}]}}
+const energyChoices=nextQuestions('变压器',energy,[])
+assert.equal(energyChoices.length,3)
+assert.ok(energyChoices.every(s=>/周|基准/.test(s)))
+const generated=['油室含水率复测结果如何？','密封磨损如何预防？','维修后要复查哪些参数？']
+assert.deepEqual(nextQuestions('排污泵',{question:'渗漏原因和维修记录？',suggestions:generated},[]),generated)
+const dated=nextQuestions('排污泵',{...energy,suggestions:['上周能耗为何偏高？','哪些工单逾期了？','如何优化能耗？'],
+  facts:{rows:[{label:'周能耗',detail:'#3 · 统计周起始日 2026-11-23 · 最新记录时间 2026-11-29 · 254 kWh · 冬季 170–230 kWh · 偏高'}]}},[])
+assert.match(dated[0],/2026-11-23 当周能耗为何偏高/)
+assert.doesNotMatch(dated.join(' '),/上周能耗为何偏高|逾期|11-29/)
+const prior={question:'上次巡检结果？',suggestions:generated}
+const repeated=nextQuestions('排污泵',{question:generated[0],suggestions:[...generated,'上次巡检结果?','电梯维修了吗？']},[prior])
+assert.equal(new Set(repeated).size,3)
+assert.ok(repeated.every(s=>!generated.includes(s)&&!s.includes('电梯')&&!s.includes('上次巡检结果')))
+const orders=nextQuestions('消防泵',{question:'查维修进度',facts:{rows:[{label:'维修工单',detail:'本机 WX-17 · 待检修'}]}},[])
+assert.match(orders.join(' '),/WX-17/)
+assert.match(nextQuestions('排污泵',{question:'生成报告',report:{causes:[{name:'轴承磨损'}]}},[])[0],/轴承磨损/)
+const history=[]
+for(let i=0;i<5;i++){
+  const next=nextQuestions('排污泵',energy,history)
+  assert.equal(new Set(next).size,3)
+  if(i>0)assert.ok(next.every(s=>!history[i-1].suggestions.includes(s)))
+  history.push({...energy,suggestions:next})
+}
 for(const [fields,expected] of [
   [alert,'母排连接过热 · 接点温差 26 °C，超出示例上限 16 °C'],
   [{...alert,fault_type:null},'接点温差 26 °C，超出示例上限 16 °C'],

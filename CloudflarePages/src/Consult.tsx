@@ -7,7 +7,7 @@ import {DevicePicker} from './Advice'
 import {Empty,Reason} from './Dashboard'
 import {service,standalone} from './service'
 import {askDevice,canRetry,modes,reasons,reportIssues,type Mode,type ModelStatus,type Turn} from './chat'
-import {prompts,alertQuestion} from './questions'
+import {prompts,alertQuestion,nextQuestions} from './questions'
 import './consult.css'
 
 function ModelWait({mode}:{mode:Mode}){
@@ -115,7 +115,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  },[])
  if(!d||alertId&&!related)return <Empty text="告警与当前设备不匹配，请返回告警中心重新选择"/>
  const name=typeName(s,d),thread=turns.map(t=>t.question)
- const first=thread.findIndex(isSymptom)
+ const first=turns.findIndex(t=>!t.followUp&&isSymptom(t.question))
  const symptoms=first<0?[]:thread.slice(first)
  const ask=interview(name,symptoms[0]||'')
  const result=last?.report
@@ -138,6 +138,10 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    controller.current=abort
    try{
      await askDevice(d.id,sourceId,prev,v,selectedMode,abort.signal,turn=>{
+       if(turn.stage==='done'){
+         const guided=!turn.observations&&(q||first<0&&!turn.followUp&&isSymptom(v))
+         turn.suggestions=guided?undefined:nextQuestions(name,turn,prev,s.alerts.find(a=>a.id===sourceId))
+       }
        set([...prev,turn])
      })
    }finally{controller.current=null}
@@ -162,7 +166,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    }finally{lock(false)}
  }
  const assessment=currentAssessment(s,d)
- const followUps=q?q.slice(1):['还有哪些未结工单？','最近四周能耗怎样？','下一步要核对什么？']
+ const followUps=q?q.slice(1):last?.suggestions||[]
  const suggestions=!turns.length&&!focus?prompts(s.alerts,d.id,batch):null
  const {target}=look(s)
  return <>
@@ -201,7 +205,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
        </button>)}
      </div>
    </div>:<small>可直接输入设备问题。</small>)}
-   {!!turns.length&&!pending&&<div className="inline wrap">{followUps.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}</div>}
+   {followUps.length>0&&!pending&&<div className="inline wrap follow-ups" role="group" aria-label={q?'补充现场现象':'继续提问'}>{followUps.map(v=><button disabled={disabled} className="suggest" key={v} onClick={()=>send(v)}>{v}</button>)}</div>}
    {online?.enabled&&first>=0&&!disabled&&requested<0&&<div><button className="btn soft" onClick={()=>send('根据现有描述生成五步诊断报告')}><BookOpen size={15}/>生成五步诊断报告</button></div>}
    <form className="ask-form" onSubmit={e=>{e.preventDefault();send(message)}}><input aria-label="描述现象" placeholder={pending?'正在查询和分析…':turns.length?'补充现场信息，或继续提问…':'输入问题或描述现场现象…'} value={message} onChange={e=>input(e.target.value)}/>{pending?<button type="button" className="btn" onClick={()=>controller.current?.abort()}>停止等待</button>:<button type="submit" className="btn primary" disabled={disabled||!message.trim()}><Send size={15}/>发送</button>}</form>
    {warning&&<p className="risk" role="alert">{warning}</p>}

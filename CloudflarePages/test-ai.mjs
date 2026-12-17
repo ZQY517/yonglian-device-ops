@@ -130,6 +130,22 @@ try{
   assert.equal(natural.answer,paragraphs)
   assert.equal(natural.facts.rows.length,1)
   assert.equal(natural.report,undefined)
+  const follow=['同类基线是多少？','用电量与上周相差多少？','哪些日期触发了告警？']
+  globalThis.fetch=async(url,init)=>{
+    assert.match(JSON.parse(init.body).messages[0].content,/<next>/)
+    return Response.json(reply(paragraphs+'\n<next>'+follow.join('|')+'</next>'))
+  }
+  const suggested=(await run(env,'quick')).at(-1)
+  assert.equal(suggested.answer,paragraphs)
+  assert.deepEqual(suggested.suggestions,follow)
+  assert.equal(suggested.facts.rows.length,1)
+  globalThis.fetch=async()=>Response.json(reply('正常[1]。\n<next>错误引用[2]？|用电量变化如何？|<bad></next>'))
+  const sanitized=(await run(env,'quick')).at(-1)
+  assert.equal(sanitized.answer,'正常[1]。')
+  assert.deepEqual(sanitized.suggestions,['用电量变化如何？'])
+  assert.equal(sanitized.facts.rows.length,1)
+  globalThis.fetch=async()=>Response.json(reply('正常[1]。\n<next>后续问题未完成'))
+  assert.equal((await run(env,'quick')).at(-1).answer,'正常[1]。')
   let attempts=0
   const extra='本次查询结果中未包含耗损率、健康分和维修工单数据，无法给出这三项。'
   globalThis.fetch=async(url,init)=>{

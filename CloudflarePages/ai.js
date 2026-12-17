@@ -103,10 +103,22 @@ function listsGaps(result){
   const text=[result.answer,...(result.report?.causes.map(c=>c.features)||[])].join('\n')
   return text.split(/[。！？；\n]/).some(s=>(gapNote.test(s)||scopeNote.test(s))&&!/严禁|禁止|不得|切勿|不能排除|安全|断电|上锁|隔离|下坑|气体检测|监护/.test(s))
 }
+// Separate optional button text before validating the answer or resolving citations.
+const NEXT='\n先写自然的回答正文，最后单独一行按 <next>问题一？|问题二？|问题三？</next> 输出供用户点击的追问。每条8至18个汉字。站在用户角度，紧扣刚才回答中最具体的故障、部件或指标，分别追问不同角度，不能重复已问的内容。仅依据正文及其引用，不引入未引用的其他告警、工单或能耗。不要预设异常、时间或当前状态，不用“本周”“上周”等相对日期。不写数值、引用、操作指令或其他说明。'
+export function splitSuggestions(text){
+  const start=text.search(/<next>/i)
+  if(start<0)return {answer:text}
+  const parts=text.slice(start+6).split(/<\/next>/i)
+  const answer=[text.slice(0,start).trim(),parts.slice(1).join('').trim()].filter(Boolean).join('\n')
+  const suggestions=parts.length<2?[]:parts[0].split(/[|｜\n]/).map(s=>s.trim())
+    .filter(s=>/^[\u4e00-\u9fffA-Za-z、，]{4,24}[？?]$/.test(s)).slice(0,3)
+  return {answer,suggestions}
+}
 export async function complete(key,facts,input,retry=false){
   let system=input.observations?REPORT:input.alert_id?SYSTEM+'告警中心的时间是首次触发时间，列出的数值可经后续修正。区分统计周起始日、首次触发、修正、最新录入和查询时间。只用明确标为首次触发读数的周报核对当时的周能耗，不能用修正后的数值代替。':SYSTEM
   if(!input.observations)system+='依据「记录分类」直接回答其中有记录的子问题。正文仅写有依据的结果、分析和必要的安全提示。不得讨论查询过程、答复范围或资料完整性。'
   if(retry)system+='重新组织回答。每项设备事实必须有本轮引用，只写已查到的结果。禁止评价资料完整性、解释查询范围、列出空项或建议补录。安全要求完整保留。'
+  if(!input.observations)system+=NEXT
   const data={查询时间:facts.time,时区:'北京时间 UTC+8',设备:facts.device,查询范围:[facts.start,facts.end],统计:facts.counts,设备记录:facts.rows.map((r,i)=>'['+(i+1)+'] '+r.label+' '+r.detail),
     最近对话:input.observations?undefined:(input.history||[]).map(h=>({问:h.q,答:h.a})),现场描述:input.observations,本轮提问:input.question}
   data.记录分类=[...new Set(facts.rows.map(r=>r.label))]
@@ -141,11 +153,12 @@ export async function complete(key,facts,input,retry=false){
     if(!choice)return {reason:'format'}
     const answer=publicAnswer(payload)
     if(!answer||answer.includes(key))return {reason:'empty'}
-    let result={answer}
+    let result
     if(input.observations){
       try{result=parseReport(answer,facts.device)}
       catch(e){return {reason:'report',issue:e instanceof ReportError?e.message:'shape'}}
-    }
+    }else result=splitSuggestions(answer)
+    if(!result.answer)return {reason:'empty'}
     if(!listsGaps(result))return result
     return retry?{reason:'recordsOnly'}:complete(key,facts,input,true)
   }catch(error){
@@ -185,7 +198,7 @@ export function linkedResult(result,facts){
     }).join(''))
   const answer=cite(result.answer)
   const report=result.report?JSON.parse(JSON.stringify(result.report),(_,v)=>typeof v==='string'?cite(v):v):undefined
-  return {answer,report,facts:{...facts,matched:facts.rows.length,rows}}
+  return {answer,report,suggestions:result.suggestions,facts:{...facts,matched:facts.rows.length,rows}}
 }
 
 export function consult(request,env,db,input,headers,reload){

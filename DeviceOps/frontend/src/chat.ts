@@ -6,11 +6,12 @@ export type Facts={time:string,device:string,method:'model'|'local',queried:stri
 export type Mode='deep'|'quick'
 export const modes={deep:'智能分析',quick:'快速问答'}
 export type Turn={
+  suggestions?:string[],followUp?:boolean,
   mode:Mode,issue?:string,report?:Report,observations?:string[],status?:number,selected?:string[],planned?:boolean,
   question:string,source?:string,facts?:Facts,queryMs?:number,model?:string,ms?:number,
   reason?:string,answer?:string,stage:'plan'|'query'|'records'|'model'|'done'
 }
-type Update={issue?:string,report?:Report,stage:Turn['stage'],queryMs?:number,sources?:string[],status?:number,mode?:Mode,facts?:Facts,model?:string,source?:string,answer?:string,reason?:string}
+type Update={suggestions?:string[],issue?:string,report?:Report,stage:Turn['stage'],queryMs?:number,sources?:string[],status?:number,mode?:Mode,facts?:Facts,model?:string,source?:string,answer?:string,reason?:string}
 export const reportIssues:Record<string,string>={
   json:'模型返回的报告格式不完整',shape:'报告部分字段缺失或格式异常',causes:'候选原因不足或重复',confidence:'候选原因的置信度格式异常',
   dryRun:'报告中存在泵类干转风险，已拦截，请由专业人员核实',safety:'缺少完整的断电隔离和验电要求',confined:'有限空间作业的安全要求不完整',steps:'排查步骤不完整',closure:'试运行、工单或健康档案的闭环要求不完整'
@@ -37,8 +38,10 @@ export async function askDevice(device_id:number,alert_id:number|undefined,turns
   signal:AbortSignal,progress:(t:Turn)=>void){
   const start=performance.now()
   const priorReport=turns.slice().reverse().find(t=>t.observations)?.observations
-  const observations=reportInputs(turns.map(t=>t.question),question,priorReport)
-  const turn:Turn={question,mode,stage:'query',observations}
+  // A suggested question about a symptom is not a new on-site observation.
+  const followUp=turns[turns.length-1]?.suggestions?.includes(question)
+  const observations=followUp?undefined:reportInputs(turns.filter(t=>!t.followUp).map(t=>t.question),question,priorReport)
+  const turn:Turn={question,mode,stage:'query',observations,followUp}
   const receive=(update:Update)=>{
     if(turn.stage==='done')return
     const ms=Math.round(performance.now()-start)
@@ -56,6 +59,7 @@ export async function askDevice(device_id:number,alert_id:number|undefined,turns
     if(update.stage==='done'){
       turn.ms=ms
       turn.report=update.report
+      turn.suggestions=Array.isArray(update.suggestions)?update.suggestions:undefined
       turn.reason=update.reason
       turn.issue=update.issue
       turn.answer=update.answer||(turn.facts?localAnswer(turn.facts):'')

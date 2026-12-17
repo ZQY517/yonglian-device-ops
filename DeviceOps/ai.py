@@ -366,6 +366,21 @@ def lists_gaps(result):
         for sentence in re.split(r"[。！？；\n]", text))
 
 
+NEXT = "\n先写自然的回答正文，最后单独一行按 <next>问题一？|问题二？|问题三？</next> 输出供用户点击的追问。每条8至18个汉字。站在用户角度，紧扣刚才回答中最具体的故障、部件或指标，分别追问不同角度，不能重复已问的内容。仅依据正文及其引用，不引入未引用的其他告警、工单或能耗。不要预设异常、时间或当前状态，不用“本周”“上周”等相对日期。不写数值、引用、操作指令或其他说明。"
+
+
+def split_suggestions(text):
+    """Keep optional questions out of the answer, citation mapping and archive."""
+    parts = re.split(r"<next>", text, maxsplit=1, flags=re.I)
+    if len(parts) == 1:
+        return dict(answer=text)
+    tail = re.split(r"</next>", parts[1], flags=re.I)
+    answer = "\n".join(x for x in (parts[0].strip(), "".join(tail[1:]).strip()) if x)
+    items = re.split(r"[|｜\n]", tail[0]) if len(tail) > 1 else []
+    suggestions = [s.strip() for s in items if re.fullmatch(r"[\u4e00-\u9fffA-Za-z、，]{4,24}[？?]", s.strip())]
+    return dict(answer=answer, suggestions=suggestions[:3])
+
+
 def complete(facts, data, retry=False):
     context = dict(查询时间=facts["time"], 时区="北京时间 UTC+8", 设备=facts["device"], 查询范围=[facts["start"], facts["end"]],
                    统计=facts["counts"], 设备记录=[
@@ -390,6 +405,8 @@ def complete(facts, data, retry=False):
         scope = "" if any(r["detail"].startswith("同组") for r in facts["rows"]) else "本机"
         context["本轮提问"] = "请概括" + scope + period + "的" + "、".join(context["记录分类"]) + "，列出对应数值和记录结论。"
         context.pop("最近对话", None)
+    if not observations:
+        system += NEXT
     # The default flow still selects sources via tools. Both passes use the fast profile.
     result = generate(system, context, "disabled")
     if not result.get("answer"):
@@ -399,6 +416,10 @@ def complete(facts, data, retry=False):
             result = parse_report(result["answer"], facts["device"])
         except ReportError as exc:
             return dict(reason="report", issue=str(exc))
+    else:
+        result = split_suggestions(result["answer"])
+        if not result["answer"]:
+            return dict(reason="empty")
     if lists_gaps(result):
         return dict(reason="recordsOnly") if retry else complete(facts, data, True)
     rows, mapping = [], {}
