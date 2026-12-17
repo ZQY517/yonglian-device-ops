@@ -6,7 +6,7 @@
 
 ## 问诊与健康评估
 
-- [在线问诊](https://xunwei-ops-demo.pages.dev/#consult/1)　选定设备后可问“最近四周能耗有异常吗？”或“维修工单还有哪些未结？”。查看调用进度，点击答复中的编号核对设备记录。公网通过 UCloud AstraFlow 调用 DeepSeek，默认全站每日 50 次，每个 IP 每分钟 3 次，按北京时间重置。超限或服务不可用时仍可查看本地摘要及五步报告。
+- [在线问诊](https://xunwei-ops-demo.pages.dev/#consult/1)　选定设备后可问“最近四周能耗有异常吗？”或“维修工单还有哪些未结？”。查看调用进度，点击答复中的编号核对设备记录。深度分析由 AstraFlow 的 DeepSeek 模型选择要查的数据，再根据数据库结果答复。快速问答按问题检索。页面展示本轮实际引用的记录和时间。访客可公开使用，应用不限制模型调用次数，费用由部署方按用量承担。
 - [排污泵问诊](https://xunwei-ops-demo.pages.dev/#consult/1)　输入“排污泵异响”，依次选择“间歇刮擦或撞击”和“电流升高且波动，流量下降”。查看安全前置、排查步骤与分支建议后，点击「回写健康档案」。
 - [健康档案](https://xunwei-ops-demo.pages.dev/#health/1)　选择运行中的设备，点击「健康评估」。可用四个示例试算，手工核实后再保存。预警创建 7 日内检修工单，高危生成两条站内模拟通知和一项评估任务。读数由人工录入，健康分由评分规则计算。
 - [能耗优化](https://xunwei-ops-demo.pages.dev/#weekly/1)　支持逐台和批量设置冬夏及可选过渡季范围。高于上限需人工复核，低于下限仅提示异常。可在「节能知识库」引用案例或录入经验。
@@ -51,7 +51,7 @@ npm run preview
 
 ## 配置在线问诊
 
-运行 `npx wrangler pages secret put ASTRAFLOW_API_KEY --project-name <项目名>`，在交互提示中输入 AstraFlow 密钥，随后重新发布。使用 Pages 生产环境的加密变量。D1 调用计数表会自动创建，无需重新初始化数据库。模型按用量计费，服务端可设置 `AI_DAILY_LIMIT` 和 `AI_MINUTE_LIMIT` 调低上限。纯静态版不需要密钥。使用 Node.js 22.13 或以上版本运行 `node test-ai.mjs` 可离线验证额度和响应过滤。
+运行 `npx wrangler pages secret put ASTRAFLOW_API_KEY --project-name <项目名>`，在交互提示中输入 AstraFlow 密钥，随后重新发布。使用 Pages 生产环境的加密变量。更新时不需要重新初始化数据库。AstraFlow 的计费、服务容量及账户余额仍适用。纯静态版不需要密钥。使用 Node.js 22.13 或以上版本运行 `node test-ai.mjs` 可离线验证动态检索、引用和响应过滤。
 
 ## 说明
 

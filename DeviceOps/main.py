@@ -33,7 +33,6 @@ def initialize():
         db.executescript(s.SCHEMA)
         weekly.initialize(db)
         care.initialize(db)
-        db.execute(ai.SCHEMA)
     with s.session(True) as db:
         version=db.execute("PRAGMA user_version").fetchone()[0]
         if version < 3:

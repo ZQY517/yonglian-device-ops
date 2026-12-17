@@ -1,44 +1,113 @@
-import {latest,analyze,now,sorted} from './engine.js'
+import {latest,analyze,now,sorted,dateMinus} from './engine.js'
 import {ledger} from './read.js'
-import {latestWeeks} from './src/weekly-model.js'
+import {latestWeeks,monday} from './src/weekly-model.js'
 
-// Only these formatted, typed fields may leave the database boundary.
-// Free-text notes, names, exact locations and previous conversations stay in the app.
-export function deviceFacts(db,id,alertId){
+export const labels={"weekly":"周能耗","power":"日耗电量","repairs":"维修工单","alerts":"告警","inspections":"巡检","wear":"耗损","health":"健康评估","state":"运行状态"}
+const defaults={weekly:4,power:7,health:1,state:1,wear:3}
+const topicPatterns={
+  weekly:/周能|周用|周耗|每周|季节|基准|周.*(?:耗电|用电|电量|能耗)/,power:/日耗|日用|同类|每天|每日|功耗|今天.*电|昨天.*电|度电/,
+  repairs:/工单|维修|检修|返修|修理|维保|保养/,alerts:/告警|预警|报警|未结事项/,
+  inspections:/巡检|排查|检查记录/,wear:/耗损|损耗|磨损/,health:/健康|评分|温度|振动|电流|运行时长/,
+  state:/状态|停机|停运|在运|备用|运行情况/
+}
+function topics(q){
+  const keys=Object.keys(labels).filter(k=>topicPatterns[k].test(q))
+  if(!keys.includes('weekly')&&/能耗|用电|耗电|电量/.test(q)&&!keys.includes('power'))keys.push('power','weekly')
+  if(/异响|异声|噪声|刮擦|撞击|啸叫|故障|过热|跳闸|流量下降/.test(q))keys.push('inspections','alerts','repairs','health','state')
+  return [...new Set(keys)]
+}
+const date=v=>typeof v==='string'&&/^\d{4}-\d\d-\d\d$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v).toISOString().startsWith(v)?v:''
+export function queryPlan(input,tool,today=now().slice(0,10)){
+  const q=input.question,previous=(input.history||[]).map(h=>h.q).reverse()
+  const model=Array.isArray(tool?.sources)&&tool.sources.length&&tool.sources.every(k=>typeof k==='string'&&Object.hasOwn(labels,k))
+  let sources=model?[...new Set(tool.sources)]:topics(q)
+  for(const old of previous)if(!sources.length)sources=topics(old)
+  if(!sources.length)sources=['state','health','alerts','repairs']
+  const dates=(q.match(/\d{4}-\d{2}-\d{2}/g)||[]).filter(date)
+  const relative=/昨天|昨日/.test(q)?dateMinus(today,1):/今天|今日/.test(q)?today:''
+  const exact=dates[0]||relative
+  let start=exact||date(model&&tool.start),end=dates[1]||exact||date(model&&tool.end)
+  if(start&&end&&start>end)[start,end]=[end,start]
+  const count=q.match(/(?:近|前|最近|过去)\s*(\d+|[一二三四五六七八九十两])\s*(?:个)?(?:天|日|周|次|条|张)/)?.[1]
+  const n=Number(count)||(count==='两'?2:'一二三四五六七八九十'.indexOf(count)+1)
+  const limit=n?Math.min(n,14):model&&Number.isInteger(tool.limit)?Math.min(14,Math.max(tool.limit,1)):0
+  return {sources,limit,start,end,open_only:/未结|未完|待处理|待修|未闭环|待检修/.test(q)||!!(model&&tool.open_only===true),method:model?'model':'local'}
+}
+
+// All collection names are server-owned. Device and group scope never come from a tool.
+export function collections(plan,alertId){
+  const names=new Set(['devices','types','groups'])
+  for(const key of plan.sources){
+    if(key==='state'||key==='health'){names.add('care');names.add('repairs')}
+    else names.add(key)
+  }
+  if(alertId)names.add('alerts')
+  return [...names]
+}
+export function deviceMeta(db,id,alertId){
   const d=db.devices.find(x=>x.id===id&&!x.retired)
   if(!d)return null
   const group=db.groups.find(g=>g.id===d.group_id)
   const name=db.types.find(t=>t.id===group.type_id)?.name
   const type=['排污泵','消防泵','电梯','变压器','高压进线柜'].includes(name)?name:'其他设备'
-  const time=now(),info=ledger(db,d,time.slice(0,10))
-  const related=r=>r.device_id===id||(r.device_id==null&&r.group_id===group.id)
-  const scope=r=>r.device_id?'本机':'同组'
-  const recent=(list,n)=>[...list].sort((a,b)=>b.day.localeCompare(a.day)).slice(0,n)
-  const alerts=sorted(db.alerts.filter(related)),repairs=sorted(db.repairs.filter(related))
-  const checks=sorted(db.inspections.filter(related))
-  const focus=alerts.find(r=>r.id===alertId)
+  const related=r=>r.device_id===id||(r.device_id==null&&r.group_id===d.group_id)
+  const focus=alertId&&db.alerts.find(a=>a.id===alertId&&related(a))
   if(alertId&&!focus)return null
-  const all=[...latest(db).values()]
-  const days=recent(all.filter(r=>r.device_id===id),7)
-  const weeks=recent(latestWeeks(db,id).values(),4)
-  const rows=[]
+  return {d,related,focus,device:type+' · 设备 #'+id+' · 分组 #'+d.group_id}
+}
+export function deviceFacts(db,id,alertId,plan=queryPlan({question:'运行情况'})){
+  const meta=deviceMeta(db,id,alertId)
+  if(!meta)return null
+  const {d,related,focus,device}=meta,time=now()
+  const {sources,limit,start,end,open_only,method}=plan
+  const scope=r=>r.device_id?'本机':'同组'
+  const inPeriod=day=>(!start||day>=start)&&(!end||day<=end)
+  const rows=[],missing=[],queried=[],counts=[]
   const add=(label,detail)=>rows.push({label,detail})
-  const brief=(label,list,format)=>add(label,list.map(format).join('；')||'暂无记录')
-  add('运行档案',type+' · 设备 #'+id+' · 分组 #'+group.id+' · '+info.operating_state+' · 耗损率 '+(d.wear==null?'未录入':d.wear+'%')+'（阈值 70%）')
-  add('健康评估',info.health_score!=null?info.assessed_at.slice(0,10)+' · '+info.health_score+' 分 · '+info.health_grade:
-    info.operating_state==='运行'?'暂无评分':'当前非运行，暂停评分')
   const alert=r=>scope(r)+' #'+r.id+' '+r.kind+' · '+r.day+' · '+r.value+(r.kind==='耗损告警'?'%':' kWh')+'，阈值 '+r.threshold+' · '+r.status+(r.review_status?' / '+r.review_status:'')
-  if(focus)add('关联告警',alert(focus))
-  add('未结事项','本机及同组告警 '+alerts.filter(r=>r.status!=='已处理').length+' 条，未闭环工单 '+repairs.filter(r=>r.status!=='已完成').length+' 张')
-  brief('最近告警',alerts.slice(0,3),alert)
-  brief('维修记录',repairs.slice(0,3),r=>scope(r)+' WX-'+r.id+' · '+r.time.slice(0,10)+' · '+r.status+(r.due?' · 期限 '+r.due:''))
-  brief('巡检记录',checks.slice(0,3),r=>scope(r)+' #'+r.id+' · '+r.time.slice(0,10)+' · '+r.result)
-  brief('周能耗',weeks,r=>r.day+' 起 '+r.value+' kWh · '+r.season+' '+r.lower+'–'+r.upper+' · '+r.status)
-  brief('日耗电量',days,r=>r.day+' · '+r.value+' kWh')
-  if(days.length){
-    const day=days[0].day
-    const match=analyze(db,all.filter(r=>r.day===day)).find(r=>r.device_id===id)
-    if(match)add('同类日对比',day+' · '+match.refs+' 台参照 · '+(match.baseline==null?'样本不足':'中位数 '+match.baseline+' kWh · 阈值 '+Number(match.threshold.toFixed(4))+' kWh · '+match.status))
+  if(focus){add('关联告警',alert(focus));queried.push('关联告警')}
+  for(const key of sources){
+    const label=labels[key]
+    queried.push(label)
+    const before=rows.length
+    const n=Math.min(limit||defaults[key]||4,Math.max(1,Math.floor(16/sources.length)))
+    if(key==='weekly'){
+      const weeks=[...latestWeeks(db,id).values()].filter(r=>(!start||r.day>=monday(start))&&(!end||r.day<=end))
+      for(const r of weeks.sort((a,b)=>b.day.localeCompare(a.day)).slice(0,n))
+        add(label,'#'+r.id+' · '+r.day+' 起 '+r.value+' kWh · '+r.season+' '+r.lower+'–'+r.upper+' kWh · '+r.status)
+    }else if(key==='power'){
+      const all=[...latest(db).values()]
+      const days=all.filter(r=>r.device_id===id&&inPeriod(r.day)).sort((a,b)=>b.day.localeCompare(a.day))
+      for(const r of days.slice(0,n)){
+        const match=analyze(db,all.filter(x=>x.day===r.day)).find(x=>x.device_id===id)
+        const comparison=match?.baseline==null?'样本不足':match.refs+' 台同类中位数 '+match.baseline+' kWh，阈值 '+Number(match.threshold.toFixed(4))+' kWh · '+match.status
+        add(label,'#'+r.id+' · '+r.day+' · '+r.value+' kWh · '+comparison)
+      }
+    }else if(key==='state'||key==='health'){
+      const state=key==='state'
+      const records=sorted((db.care||[]).filter(r=>r.device_id===id&&r.event===label&&inPeriod(r.time.slice(0,10))))
+      if(state&&!start&&!end)add(label,device+' · 当前'+ledger(db,d,time.slice(0,10)).operating_state)
+      for(const r of records.slice(0,n)){
+        const p=r.payload
+        const values=p.values
+        const detail=state?p.state:p.score+' 分 · '+p.grade+(Array.isArray(values)?' · 累计 '+values[2]+' h · 轴承温度 '+values[7]+' °C · 振动 '+values[8]+' mm/s · 额定电流占比 '+values[9]+'%':'')
+        add(label,'档案 #'+r.id+' · '+r.time.slice(0,16).replace('T',' ')+' · '+detail)
+      }
+    }else{
+      const matches=sorted((db[key]||[]).filter(r=>(key==='wear'?r.device_id===id:related(r))&&inPeriod(r.day||r.time.slice(0,10))&&
+        (!open_only||!(key==='repairs'||key==='alerts')||r.status!==(key==='alerts'?'已处理':'已完成'))))
+      if(key==='repairs'||key==='alerts')counts.push((open_only?'未结':'')+label+' '+matches.length+' 条（含同组）')
+      for(const r of matches.filter(r=>key!=='alerts'||r.id!==focus?.id).slice(0,n)){
+        const stamp=r.time.slice(0,16).replace('T',' ')
+        if(key==='alerts')add(label,alert(r))
+        if(key==='repairs')add(label,scope(r)+' WX-'+r.id+' · '+stamp+' · '+r.status+(r.due?' · 期限 '+r.due:'')+(r.alert_id?' · 告警 #'+r.alert_id:''))
+        if(key==='inspections')add(label,scope(r)+' #'+r.id+' · '+stamp+' · '+r.result)
+        if(key==='wear')add(label,'#'+r.id+' · '+stamp+' · '+r.value+'% · 阈值 70%')
+      }
+      if(key==='wear'&&!matches.length&&!start&&!end&&d.wear!=null)add(label,device+' · 当前耗损率 '+d.wear+'% · 阈值 70%')
+      if(key==='alerts'&&focus&&matches.includes(focus))continue
+    }
+    if(rows.length===before)missing.push(label)
   }
-  return {time,rows}
+  return {time,device,method,queried,missing,counts,start,end,rows}
 }

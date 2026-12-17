@@ -50,6 +50,13 @@ async function save(DB,{model,rev,before}){
   }
   await DB.batch(statements)
 }
+async function readConsultation(DB,names){
+  const statement='SELECT collection,payload FROM records WHERE collection IN ('+names.map(()=>'?').join(',')+') ORDER BY collection,chunk'
+  const rows=await DB.prepare(statement).bind(...names).all()
+  const db=Object.fromEntries(names.map(name=>[name,[]]))
+  for(const {collection,payload} of rows.results)db[collection].push(...JSON.parse(payload))
+  return db
+}
 async function api(request,env,url){
   const path=url.pathname.slice(5),params=url.searchParams
   if(request.method==="GET"){
@@ -74,8 +81,9 @@ async function api(request,env,url){
   if(!input||typeof input!=="object"||Array.isArray(input))return error("无法读取提交内容")
   if(path==="ai/consult"){
     if(!validRequest(input))return error("请确认设备编号和问题长度")
-    const {model}=await load(env.DB,false,false)
-    return consult(request,env,model,input,headers)
+    const read=names=>readConsultation(env.DB,names)
+    const meta=await read(['devices','groups','types',...(input.alert_id?['alerts']:[])])
+    return consult(request,env,meta,input,headers,read)
   }
   const state=await load(env.DB,false,true)
   let result
