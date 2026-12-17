@@ -168,9 +168,7 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  <div className="inline wrap"><button className="btn" onClick={()=>go(11,'',d.id)}><HeartPulse size={16}/>健康档案</button><button disabled={disabled} className="btn soft" onClick={start}>重新问诊</button></div></section>
  <div className="consult-grid">
  <section className="panel care-pad chat">
-  <div className="between"><h2 className="inline"><Bot size={21}/>工程问诊助手</h2>
-    <span className={'ai-mode'+(online?.enabled?' live':'')}><i/>{standalone?'本机数据':online?.enabled?'AstraFlow · '+online.model:online?'本地规则':'设备运行库'}</span>
-  </div>
+  <h2 className="inline"><Bot size={21}/>巡检问诊助手</h2>
   {focus&&<small>来自告警 #{focus.id}　·　{look(s).target(focus)}{!focus.device_id&&' · 按分组分析，所选设备仅为组内参考'}</small>}
   {!!d.retired&&<small>设备已退役 · 仅供历史复盘</small>}
   {!turns.length&&<div className="ai-start">
