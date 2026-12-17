@@ -50,7 +50,7 @@ hr{border:0;border-top:1px solid var(--line);margin:21px 7px}
 .system i.down{background:#f35c5e;box-shadow:0 0 0 4px #ffefed}
 .workspace{margin-left:var(--nav);transition:margin-left .2s}
 header{height:68px;padding:0 32px;display:flex;align-items:center;background:#fff;border-bottom:1px solid var(--line)}
-.headtitle{font-size:15px;font-weight:550;letter-spacing:.3px;color:#3c4a64;border-left:1px solid #e2e6ed;margin-left:15px;padding-left:19px;line-height:19px}
+.headtitle{font-size:22px;font-weight:600;letter-spacing:.3px;color:#263755;border-left:1px solid #e2e6ed;margin-left:15px;padding-left:19px;line-height:1.3;white-space:nowrap;flex-shrink:0}
 .toggle{margin-left:-5px;color:#59667e}
 .search{margin-left:auto;background:#f5f7fb;color:#8795ab;height:36px;width:238px;border-radius:8px;padding:0 10px 0 12px;gap:9px;font-size:13px}
 .search:hover{color:#516284;background:#eef2fa}
@@ -277,7 +277,6 @@ pre{font-size:12px;background:#f5f7fb;border-radius:8px;padding:15px;overflow-wr
  .side aside{transform:translateX(0)}
  .mobile{display:block}.desktop{display:none}
  header{height:62px}
- .headtitle{font-size:14px}
  .search{width:205px}
  .metrics{gap:12px}.art{width:28%;top:26%}
  .bell{margin:0 15px}
@@ -328,7 +327,7 @@ pre{font-size:12px;background:#f5f7fb;border-radius:8px;padding:15px;overflow-wr
  header{padding:0 15px;height:58px}
  .profile span,.profile svg{display:none}.profile{padding-left:12px}.profile strong{width:31px;height:31px}
  .bell{margin:0 11px}
- .headtitle{border:none;margin-left:8px;padding:0;font-size:14px;font-weight:600}
+ .headtitle{border:none;margin-left:8px;padding:0}
  .btn{padding:0 10px;gap:5px;height:36px;font-size:13px}
  .titlebar{gap:8px}
  .titlebar .btn{font-size:12px;padding:0 8px}
@@ -366,10 +365,6 @@ pre{font-size:12px;background:#f5f7fb;border-radius:8px;padding:15px;overflow-wr
 }
 @media(max-width:370px){.titlebar .btn svg{display:none}.metric>strong{font-size:22px}.dist-list small{display:none}.metric>span{font-size:10px}.tag{font-size:11px;padding:2px 7px}.alerts tbody tr{gap:7px}.btn{padding:0 8px}}
 
-.demoLabel{background:#edf2ff;color:#4261da;font-size:12px;white-space:nowrap;padding:4px 9px;margin-left:14px;border-radius:6px}
-@media(max-width:555px){.demoLabel{margin-left:7px;font-size:11px;padding:3px 5px}.headtitle{font-size:13px}}
-/* The complete name stays visible beside the public demo label on narrow screens. */
-.headtitle{white-space:nowrap;flex-shrink:0}
 .search{min-width:0}
 .profile{min-width:0}
 .profile strong{flex-shrink:0}
@@ -381,8 +376,9 @@ pre{font-size:12px;background:#f5f7fb;border-radius:8px;padding:15px;overflow-wr
 @media(min-width:901px) and (max-width:1040px){
  aside .brand strong{font-size:19px}
  aside .brand img{width:31px}
- .headtitle{font-size:14px;padding-left:12px;margin-left:11px}
+ .headtitle{font-size:18px;padding-left:12px;margin-left:11px}
 }
+@media(min-width:656px) and (max-width:900px){.headtitle{font-size:19px}}
 @media(min-width:761px) and (max-width:1080px){
  .search{width:164px;min-width:153px}
  .search kbd{display:none}
@@ -391,20 +387,21 @@ pre{font-size:12px;background:#f5f7fb;border-radius:8px;padding:15px;overflow-wr
  .profile span{max-width:66px}
 }
 @media(min-width:541px) and (max-width:655px){
- .headtitle{font-size:14px;margin-left:8px;padding-left:10px}
+ .headtitle{font-size:18px;margin-left:8px;padding-left:10px}
  .profile span,.profile svg{display:none}
  .profile{padding-left:10px}
  .bell{margin:0 9px}
 }
 @media(max-width:540px){
- .workspace header{position:relative;height:64px}
- .headtitle{display:block;line-height:20px;letter-spacing:0;font-size:15px;color:#1c2a4a}
- .headtitle span{display:block;font-size:12px;line-height:17px;font-weight:500;color:#51617c}
- .workspace header .demoLabel{position:absolute;top:12px;left:115px;margin:0;line-height:15px;padding:2px 6px}
+ .workspace header{height:64px}
+ .headtitle{display:block;line-height:24px;letter-spacing:0;font-size:19px;color:#1c2a4a}
+ .headtitle span{display:block;font-size:15px;line-height:21px;font-weight:500;color:#3c4a64}
  .scanhead .profile span{max-width:65px}
 }
 @media(max-width:370px){
  .workspace header{padding:0 10px}
- .workspace header .demoLabel{left:110px}
- .workspace header .bell{margin:0 6px}
+ .workspace header .bell{margin:0 4px}
+ .workspace header .profile{padding-left:7px}
+ .workspace header .headtitle{margin-left:6px}
+ .headtitle span{font-size:clamp(13px,calc((100vw - 165px)/12),15px)}
 }

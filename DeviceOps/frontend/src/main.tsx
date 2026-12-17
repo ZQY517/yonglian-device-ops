@@ -90,7 +90,7 @@ function App(){
     <>{qr}{btn('分组巡检',ScanLine,true)}</>,<><button className="btn" onClick={()=>go(10)}><ChartSpline size={16}/>周能耗</button>{btn('录入用电量',Plus,true)}</>,
     <button className="btn" onClick={()=>go(6,'告警')}><History size={16}/>告警历史</button>,btn('登记维修',Plus,true),null,null,null,null,<button className="btn" onClick={()=>go(3)}><Zap size={16}/>日功耗分析</button>]
   return <div className={'app '+(narrow?'narrow ':'')+(side?'side ':'')}>
-    {page===9?<><header className="scanhead">{logo}<span className="demoLabel">公开演示</span>{profile}</header><GroupPage c={c} id={route.id!}/></>:<>
+    {page===9?<><header className="scanhead">{logo}{profile}</header><GroupPage c={c} id={route.id!}/></>:<>
       {side&&<div className="shade" onClick={()=>sidebar(false)}/>}
       <aside>
         {logo}
@@ -104,7 +104,7 @@ function App(){
       <div className="workspace">
         <header>
           <button className="iconbtn toggle" aria-label="切换导航" onClick={()=>window.innerWidth<=900?sidebar(true):collapse(!narrow)}><PanelLeft size={19} className="desktop"/><Menu size={21} className="mobile"/></button>
-          <span className="headtitle">连峰物业<span>设备全生命周期数智化平台</span></span><span className="demoLabel">公开演示</span>
+          <span className="headtitle">连峰物业<span>设备全生命周期数智化平台</span></span>
           <button className="search" aria-label="快速搜索" onClick={()=>open({type:'快速搜索'})}><Search size={16}/><span>搜索设备、分组</span><kbd>Ctrl K</kbd></button>
           <button className="iconbtn bell" aria-label="未结告警" onClick={()=>go(4,'未结')}><Bell size={20}/>{!!unresolved.length&&<i/>}</button>
           {profile}
