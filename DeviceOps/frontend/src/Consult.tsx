@@ -41,7 +41,6 @@ function Trace({turn:t,device,index}:{turn:Turn,device:string,index:number}){
  const f=t.facts
  const cited=!!f&&f.matched!==undefined
  const count=f?.matched??f?.rows.length??0
- const sources=f?.queried.filter(label=>!f.missing.includes(label))||[]
  const summary=()=>{
    if(!t.model)return t.planned?'未生成在线答复':'本地查询'
    if(t.reason)return t.observations?'本轮未生成报告':'本轮使用本地摘要'
@@ -58,11 +57,7 @@ function Trace({turn:t,device,index}:{turn:Turn,device:string,index:number}){
     {!pending&&t.reason!=='missing'&&<span>{summary()}</span>}
     {seconds&&<span>{seconds}</span>}
    </div>
-   {f&&sources.length>0&&<div className="ai-query">
-    <div>{f.method==='model'?'模型查库':'按问题查询'}　{sources.join('、')}{(f.start||f.end)&&' · '+(f.start||'最早')+' 至 '+(f.end||'最新')}</div>
-    {f.counts.length>0&&<div>{f.counts.join('，')}</div>}
-    {cited&&count>0&&!f.rows.length&&<div>本次判断请结合原始记录人工复核。</div>}
-   </div>}
+   {cited&&count>0&&!f.rows.length&&<small className="ai-reason">本次判断请结合原始记录人工复核。</small>}
    {t.facts&&t.facts.rows.length>0&&<details ref={evidence} className="ai-proof">
      <summary>{cited?'查看分析依据':'查看查询记录'} · {t.facts.rows.length} 条 <small>　{dt(t.facts.time)} · 北京时间</small></summary>
      <div className="ai-cites">{t.facts.rows.map((r,i)=><div key={r.label+'-'+i+'-'+r.detail} className={selected===i+1?'ai-active':''}><b>[{i+1}] {r.label}</b><span>{r.detail}</span></div>)}</div>

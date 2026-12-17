@@ -8,7 +8,6 @@
 .ai-start .inline,.ai-jump{color:#385bd3;font-size:13px}
 .ai-trace{scroll-margin-top:68px;display:grid;grid-template-columns:minmax(0,1fr);gap:10px;min-width:0}
 .ai-steps{font-size:12px;flex-wrap:wrap;color:#62718c;line-height:1.8;gap:5px 12px}
-.ai-query{font-size:12px;line-height:1.8;color:#586985;overflow-wrap:anywhere}
 .ai-steps strong{color:#3954c2}
 .ai-steps span+span:before{content:"›";padding-right:10px;color:#91a1bb}
 .ai-proof{padding:8px 14px;background:#f6f8fc;border:1px solid #e9eef6;border-radius:10px}
