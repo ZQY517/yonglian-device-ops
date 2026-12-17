@@ -7,9 +7,6 @@
 .care-bar label,.advice select,.care-pad select{min-width:0;max-width:100%}
 .care-bar label{white-space:nowrap;flex-direction:row}
 .care-pad .fields+p{margin-top:12px}
-.care-pad .preset{display:flex;gap:7px;flex-wrap:wrap;align-items:center}
-.care-pad .preset button{font-size:12px;color:var(--blue);background:#eff3ff;border-radius:6px;padding:6px 10px}
-.care-pad .preset button:hover{background:#dfe6ff}
 @media(max-width:410px){.week-side .seasons .season>div{gap:4px}.season b{white-space:nowrap}.week-layout .week-side .season{padding:9px}}
 @media(max-width:365px){.week-side .seasons{grid-template-columns:1fr}}
 .care-pad small{line-height:1.65}

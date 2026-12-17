@@ -27,7 +27,7 @@ export const config={
   templates:{
     '给排水 / 供配电':[30,25,20,15,10],'电梯':[35,20,25,10,10],'消防':[15,20,30,25,10],
     '通用（无在线监测）':[0,35,30,25,10],'弱电智能化':[25,30,20,15,10]
-  } as Record<string,number[]>,
+  },
   parameters:[[60,85,.30],[1.8,4.5,.30],[70,105,.20],[5,20,.20]],
   reliability:{weights:[.4,.3,.3],limits:[4,3000,5],repeat:10,cap:30},
   maintenance:{weights:[.4,.3,.3],targets:[98,95,100]},
@@ -46,10 +46,17 @@ export const groupsOfInputs=[
 ]
 export const sampleInputs=[26,0,18000,60000,0,0,0,68,4.3,78,6.7,2,2000,.35,0,100,95,100,98,100,2,0,0,8,15,0,15,0]
 export const redFlags=['未触发','特种设备检验不合格或超期','重大隐患未按期整改','重大安全事件未完成整改','消防设备故障、屏蔽或停用','带病运行超过 24 小时']
+type WeightTemplate=keyof typeof config.templates
+function templateFor(type:string):WeightTemplate{
+  // 消防泵优先使用消防权重，避免被通用泵类规则匹配。
+  if(/消防/.test(type))return '消防'
+  if(/电梯/.test(type))return '电梯'
+  if(/弱电/.test(type))return '弱电智能化'
+  if(/泵|给排水|供配电|变压器|进线柜/.test(type))return '给排水 / 供配电'
+  return '通用（无在线监测）'
+}
 export function initial(s:State,d:Device){
-  const name=typeName(s,d)
-  const match=/消防/.test(name)?2:/电梯/.test(name)?1:/弱电/.test(name)?4:/泵|供配电|变压器|进线柜/.test(name)?0:3
-  const template=Object.keys(config.templates)[match]
+  const template=templateFor(typeName(s,d))
   const week=(s.weekly||[]).filter(w=>w.device_id===d.id).sort((a,b)=>b.day.localeCompare(a.day)||b.id-a.id)[0]
   const excess=week?Math.max(0,week.value-week.upper,week.lower-week.value):0
   const bound=week?(week.value>week.upper?week.upper:week.lower):1
@@ -59,9 +66,9 @@ export function initial(s:State,d:Device){
   const prior=history(s,d.id,'健康评估')[0]?.payload
   const values:number[]=Array.isArray(prior?.values)&&prior.values.length===sampleInputs.length?prior.values.slice():sampleInputs.slice()
   values.splice(0,7,d.wear??values[0],week?Number((100*excess/(bound||1)).toFixed(2)):values[1],values[2],values[3],...counts)
-  return {values,template:Object.hasOwnProperty.call(config.templates,prior?.template)?prior!.template:template,red:prior?.red||redFlags[0],week}
+  return {values,template,red:prior?.red||redFlags[0],week}
 }
-export function score(v:number[],template:string,red:string){
+export function score(v:number[],template:WeightTemplate,red:string){
   const c=config, w=c.templates[template],x=c.extra
   const floor=(n:number)=>Math.max(0,n)
   const ratio=(n:number)=>100*Math.min(1,floor(n))

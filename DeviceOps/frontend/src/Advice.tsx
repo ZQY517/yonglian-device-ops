@@ -4,9 +4,9 @@ import {type Ctx,type Route,type State,look,dt} from './data'
 import {saveRecord,typeName} from './model'
 import preset from './cases.json'
 import {type Weekly} from './weekly-model.js'
-export function DevicePicker({c,id,page,retired=false}:{c:Ctx,id:number,page:number,retired?:boolean}){
+export function DevicePicker({c,id,page,filter='',retired=false}:{c:Ctx,id:number,page:number,filter?:string,retired?:boolean}){
   const {s,go}=c
-  return <label className="inline">设备<select aria-label="选择设备" value={id} onChange={e=>go(page,'',+e.target.value)}>{s.devices.filter(d=>retired||!d.retired).map(d=><option key={d.id} value={d.id}>{look(s).label(d.id)} · {look(s).gl(d.group_id)}</option>)}</select></label>
+  return <label className="inline">设备<select aria-label="选择设备" value={id} onChange={e=>go(page,filter,+e.target.value)}>{s.devices.filter(d=>retired||!d.retired).map(d=><option key={d.id} value={d.id}>{look(s).label(d.id)} · {look(s).gl(d.group_id)}</option>)}</select></label>
 }
 type Advice={id:string,type:string,direction:string,feature:string,advice:string,source:string,author:string}
 function library(s:State):Advice[]{

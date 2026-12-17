@@ -5,9 +5,28 @@ import {mutate} from './engine.js'
 import {query} from './read.js'
 import {rangeFor} from './src/weekly-model.js'
 const bundle=await build({stdin:{contents:"export * from './src/model.ts';export * from './src/diagnosis.ts'",resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false})
-const {sampleInputs,score,config,interview,reportInputs,redFlags}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+const {sampleInputs,initial,score,config,interview,reportInputs,redFlags}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
 for(const weights of Object.values(config.templates))assert.equal(weights.reduce((n,v)=>n+v,0),100)
-const template=Object.keys(config.templates)[0]
+const template='给排水 / 供配电'
+for(const [name,expected] of [
+  ['排污泵',template],['变压器',template],['高压进线柜',template],['消防泵','消防'],
+  ['电梯','电梯'],['弱电智能化','弱电智能化'],['其他设备','通用（无在线监测）']
+]){
+  const previous=expected===template?'消防':template
+  const payload={template:previous,values:sampleInputs.slice(),red:redFlags[1]}
+  payload.values[2]=25000
+  const state={types:[{id:7,name}],groups:[{id:21,type_id:7}],today:'2026-12-17',alerts:[],
+    care:[{device_id:3,event:'健康评估',payload}]}
+  const def=initial(state,{id:3,group_id:21,wear:12})
+  assert.equal(def.template,expected,name)
+  assert.equal(def.values[0],12)
+  assert.equal(def.values[2],25000)
+  const result=score(def.values,def.template,def.red)
+  assert.deepEqual(result.weights,config.templates[expected])
+  assert.equal(result.score,config.redCap)
+  assert.equal(payload.template,previous)
+  assert.equal(payload.values[0],26)
+}
 const base=score(sampleInputs,template,redFlags[0])
 assert.equal(base.score,78.2)
 assert.equal(base.grade,'关注')

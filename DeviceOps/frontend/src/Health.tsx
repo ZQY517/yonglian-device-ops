@@ -2,7 +2,7 @@ import {useState} from 'react'
 import {Activity,HeartPulse,ChevronRight,ClipboardCheck,BellRing,Stethoscope} from 'lucide-react'
 import {type Ctx,type Device,type Route,dt,look,num} from './data'
 import {Tag,Empty} from './Dashboard'
-import {config,sampleInputs,score,states,operating,initial,redFlags,groupsOfInputs,saveRecord,evidence,history,assessmentTasks,typeName,currentAssessment,gradeNames} from './model'
+import {config,score,states,operating,initial,redFlags,groupsOfInputs,saveRecord,evidence,history,assessmentTasks,typeName,currentAssessment,gradeNames} from './model'
 import {ruleAt,monday} from './weekly-model.js'
 import {DevicePicker} from './Advice'
 
@@ -36,22 +36,13 @@ export function Properties({c,d}:{c:Ctx,d:Device}){
 }
 function Evaluation({c,d}:{c:Ctx,d:Device}){
   const def=initial(c.s,d)
-  const [template,setTemplate]=useState<string>(def.template),[red,setRed]=useState<string>(def.red)
   const [values,update]=useState<string[]>(()=>def.values.map(String)),[busy,lock]=useState(false)
   const [memo,note]=useState(''),[err,error]=useState('')
   const v=values.map(Number)
-  const result=score(v,template,red)
+  const result=score(v,def.template,def.red)
   const {grade,base,action,total,dimensions,weights}=result
   const valid=values.every((x,i)=>x!==''&&v[i]<=1e9&&(![4,5,6,11,14,20,21,22,25,26,27].includes(i)||Number.isInteger(v[i]))&&Number.isFinite(v[i])&&v[i]>=0&&(![3,24].includes(i)||v[i]>0)&&(![0,13,15,16,17,18,19].includes(i)||v[i]<=100))
   const params=groupsOfInputs.flat()
-  function demo(i:number){
-    const next=sampleInputs.slice()
-    if(i===0){next.splice(7,8,58,1.6,65,4,0,3200,0,0);next[26]=0}
-    if(i===2){next[0]=95;next[1]=35;next[4]=10}
-    if(i===3)next[0]=95
-    update(next.map(String));setRed(redFlags[i===3?1:0]);setTemplate(Object.keys(config.templates)[0])
-    note('演示试算 · '+gradeNames[i]+'，参数为模拟值')
-  }
   const details=['保养超期','隐患逾期','耗损','能耗','时长','告警']
   async function submit(){
     if(!valid||busy)return
@@ -65,11 +56,7 @@ function Evaluation({c,d}:{c:Ctx,d:Device}){
   return <div className="care-grid">
     <section className="panel care-pad">
       <div className="between"><h2>人工健康评估</h2><button className="link" onClick={()=>c.go(11,'',d.id)}>返回档案</button></div>
-      <p>已带入台账耗损、最近一周越界幅度和近 {config.window} 天告警。其余显示上次填报或演示值，请人工核实。修改仅用于本次评分。</p>
-      <div className="preset"><small>示例试算</small>{gradeNames.map((n,i)=><button key={n} type="button" onClick={()=>demo(i)}>{n}示例</button>)}</div>
-      <div className="fields"><label>权重模板<select value={template} onChange={e=>setTemplate(e.target.value)}>{Object.keys(config.templates).map(k=><option key={k}>{k}</option>)}</select></label>
-      <label>安全红线<select value={red} onChange={e=>setRed(e.target.value)}>{redFlags.map(t=><option key={t}>{t}</option>)}</select></label></div>
-      {red!==redFlags[0]&&<p className="risk">红线触发，最终分封顶 {config.redCap}。需由专业人员现场确认风险及处置。</p>}
+      {def.red!==redFlags[0]&&<p className="risk">上次评估记录了「{def.red}」，本次评分上限为 {config.redCap} 分。请由专业人员现场核实。</p>}
       {groupsOfInputs.map((group,j)=><details key={j} open={j===0} className="evaluations">
         <summary>{j?'D'+j+'　'+config.dimensions[j-1]:'现场数据与告警'} <small>{j?weights[j-1]+'%':'可手动校正'}</small></summary>
         <div className="fields">{group.map(k=>{
@@ -77,12 +64,12 @@ function Evaluation({c,d}:{c:Ctx,d:Device}){
           return <label key={k}>{k}<input type="number" aria-label={k} min={0} step="any" value={values[i]} onChange={e=>{const next=values.slice();next[i]=e.target.value;update(next)}}/></label>
         })}</div>
         {j===0&&<p>能耗取{def.week?def.week.day+' 当周':'手工估值'}。告警按耗损 ≥{config.majorWear}% 为重大、其余耗损为较大、能耗为一般预填。缺少数据时请在备注中说明估算依据。</p>}
-        {j===1&&<p>参数按泵类示例整定。其他类型需由专业人员核定参数，或使用通用模板跳过本项。</p>}
+        {j===1&&<p>{weights[0]?'参数以泵类为例，请由专业人员按设备规格核实。':'该设备的运行参数不计入总分。'}</p>}
       </details>)}
       <label>评估备注<textarea rows={2} value={memo} maxLength={400} placeholder="记录人工核实或估算依据" onChange={e=>note(e.target.value)}/></label>
     </section>
     <section className="panel care-pad scorebox">
-      <div className="between"><h2>评分预览</h2><small>{config.version}</small></div>
+      <div className="between wrap"><h2>评分预览</h2><small>{result.template} · {config.version}</small></div>
       {valid?<><div className={'dial grade'+gradeNames.indexOf(grade)} style={{background:'conic-gradient(currentColor '+result.score+'%, #edf1f8 0)'}}><div><b>{result.score.toFixed(1)}</b>{grade}</div></div>
       {dimensions.map((n,i)=><div className="dimension" key={i}><span>{config.dimensions[i]} <small>{weights[i]}%</small></span><progress value={n} max={100}/><b>{num(n,1)}</b></div>)}
       <details><summary>基础分 {num(base,1)}　扣分 {num(total,1)}</summary>{result.deductions.map((a,i)=><p key={i}>{details[i]}　−{num(a,2)} 分</p>)}</details>
@@ -109,7 +96,7 @@ export function Health({c,route}:{c:Ctx,route:Route}){
   const launch=()=>go(11,'评估',d.id)
   return <>
     <section className="panel care-bar">
-      <DevicePicker c={c} id={d.id} page={11} retired/>
+      <DevicePicker c={c} id={d.id} page={11} filter={route.filter} retired/>
       <div className="inline wrap"><Tag value={now}/><button className="btn" onClick={()=>open({type:'变更运行状态',id:d.id})}>变更状态</button>
       {now==='运行'&&route.filter!=='评估'&&<button className="btn primary" onClick={launch}><HeartPulse size={17}/>健康评估</button>}</div>
     </section>
