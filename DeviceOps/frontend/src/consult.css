@@ -45,7 +45,6 @@
 @keyframes ai-spin{to{transform:rotate(360deg)}}
 .chat .report{border-top:1px solid var(--line);padding-top:20px}
 .chat .exchange+.exchange{border-top:1px dashed var(--line);padding-top:20px}
-.chat-side p{line-height:1.8;font-size:14px}
 @media(min-width:1051px){.chat-side{max-height:calc(100vh - 100px);overflow:auto}}
 @media(max-width:600px){
  .ai-cites>div{grid-template-columns:1fr}

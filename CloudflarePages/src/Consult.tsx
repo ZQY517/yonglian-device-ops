@@ -1,5 +1,5 @@
 import {useState,useEffect,useRef} from 'react'
-import {Bot,Send,ShieldCheck,ClipboardPlus,HeartPulse,ArrowRight,Database,CheckCircle2,LoaderCircle,BookOpen,Activity} from 'lucide-react'
+import {Bot,Send,ShieldCheck,ClipboardPlus,HeartPulse,Database,LoaderCircle,BookOpen,Activity} from 'lucide-react'
 import {type Ctx,type Route,look,dt} from './data'
 import {interview,identify,isSymptom,reportText} from './diagnosis'
 import {typeName,saveRecord,operating,currentAssessment} from './model'
@@ -107,17 +107,16 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
  const symptoms=first<0?[]:thread.slice(first)
  const ask=interview(name,symptoms[0]||'')
  const result=last?.report
- const hasReport=turns.some(t=>t.report)
  const requested=turns.findIndex(t=>t.observations)
  const q=requested>=0?undefined:ask.questions[symptoms.length-1]
  const alertId=route.filter?Number(route.filter):undefined
- const send=async(v:string,reset=false,retry=false)=>{
+ const send=async(v:string,retry=false)=>{
    v=v.trim()
    if(!v||disabled||controller.current)return
    const detected=identify(name,v)
    if(detected.type!==name){warn('描述中是'+detected.type+'，请先切换到相应设备，避免误写档案。');return}
    if(/(?:sk-|Bearer\s+)\S{15,}|[A-Za-z0-9_-]{32,}/i.test(v)){warn('请移除疑似密钥或长标识后重新提交。');return}
-   const prev=reset?[]:retry?turns.slice(0,-1):turns
+   const prev=retry?turns.slice(0,-1):turns
    const selectedMode=retry?'quick':mode
    if(!retry)input('')
    warn('');set([...prev,{question:v,mode:selectedMode,stage:'query'}])
@@ -130,7 +129,6 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    }finally{controller.current=null}
  }
  const start=()=>{set([]);input('');warn('')}
- const sample=s.devices.find(x=>!x.retired&&typeName(s,x)==='排污泵')
  const archive=async()=>{
    if(!last?.answer||disabled||!last.facts||(!last.facts.rows.length&&!result))return
    lock(true)
@@ -165,8 +163,8 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
     {i===first&&<div className="classify">{ask.category}　/　{ask.type}　·　{ask.symptom}</div>}
     <Trace turn={t} device={name} index={i}/>
     {i===turns.length-1&&canRetry(t.reason)&&!standalone&&<div className="ai-retry">
-     <button className="btn soft" disabled={disabled} onClick={()=>send(t.question,false,true)}>快速重试</button>
-     <small>保留原问题和问诊进度，重新读取设备记录。</small>
+     <button className="btn soft" disabled={disabled} onClick={()=>send(t.question,true)}>快速重试</button>
+     <small>保留原问题和已补充的描述，重新读取设备记录。</small>
     </div>}
     {(requested<0||i<requested)&&first>=0&&i>=first&&ask.questions[i-first]&&t.stage==='done'&&<div className="speech">{ask.questions[i-first][0]}</div>}
   </div>)}
@@ -193,12 +191,6 @@ export function Consult({c,route}:{c:Ctx,route:Route}){
    <div><span>健康分</span><b>{assessment?.payload.score??'暂无'}</b></div><div><span>本机未结告警</span><b>{s.alerts.filter(a=>a.device_id===d.id&&a.status!=='已处理').length} 条</b></div>
   </div>
   {online?.enabled&&<small>在线问诊已开放，模型按实际用量计费。</small>}
-  {first>=0&&<><h3>问诊进度</h3>
-   {['识别设备与症状','区分发生特征','核对伴随参数','诊断与归档'].map((t,i)=><div className={'stage '+(symptoms.length>=i||hasReport?'reached':'')} key={t}>{(hasReport||(i<3&&symptoms.length>i))?<CheckCircle2 size={20}/>:<span>{i+1}</span>}{t}</div>)}</>}
-  <h3>路演示例</h3>
-  <p>排污泵出现间歇性异响，结合电流与流量变化定位可能原因。</p>
-  {sample&&<button className="btn soft" disabled={disabled} onClick={()=>{if(name!=='排污泵')go(12,'',sample.id);else send('排污泵异响',true)}}>{name==='排污泵'?'排污泵异响':'切换到排污泵'}<ArrowRight size={15}/></button>}
-  <small>所有运行数据均为人工录入。分析结果仅供参考，须由专业人员复核。</small>
  </section>
  </div></>
 }
