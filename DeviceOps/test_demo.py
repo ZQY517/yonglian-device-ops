@@ -67,7 +67,7 @@ def test_wear_episode_repair_and_export(demo):
     events=client.get('/api/history',params=dict(start=s.today(),end=s.today(),device_id=1,group_id=1,kind=s.WEAR,operator='王工')).json()
     assert events['total']>=5 and all(e['device_id']==1 and e['kind']==s.WEAR for e in events['items'])
     data=client.get('/api/export').json()
-    assert set(data)==set('types devices groups wear power weekly week_rules repairs history alerts inspections'.split())
+    assert set(data)==set('care cases types devices groups wear power weekly week_rules repairs history alerts inspections'.split())
     assert len(data['wear'])==6 and data['repairs'][0]['alert_id']==1
     assert '返修' in client.get('/api/export?fmt=csv').content.decode('utf-8-sig')
     assert client.post('/api/wear',json=dict(operator='李',role='操作员',device_id=1,value=60)).status_code==403
@@ -134,7 +134,7 @@ def test_weekly_ranges_and_notifications(demo):
     submit('2025-05-21',260)
     assert client.get('/api/state').json()['alerts'][0]['status']=='已处理'
     assert submit('2025-05-22',219.99)['status']=='偏低'
-    assert len(sent)==2 and '偏低' in sent[1]['content']['text']
+    assert len(sent)==1  # Low readings are marked, only high readings alert.
     assert len(client.get('/api/export?table=weekly').json()['weekly'])==9
     assert client.post('/api/weekly',json={'operator':'甲','device_id':2,'day':'2025-06-01','value':100}).status_code==400
 
@@ -155,3 +155,65 @@ def test_property_equipment_demo(tmp_path,monkeypatch):
         assert [refs[i] for i in (1,25,35,45,47)]==[23,9,7,1,1]
         assert all(r["status"]=="样本不足" for r in data["analysis"] if r["group_id"] in (6,7))
         assert next(a["refs"] for a in data["alerts"] if a["device_id"]==30)==9
+
+def test_week_review_and_batch(demo):
+    client,post,sent=demo
+    limits=dict(device_id=1,device_ids=[1,2],winter_from=11,summer_from=5,winter_min=100,winter_max=200,
+                summer_min=220,summer_max=300,transition_months=[4,10],transition_min=120,transition_max=160)
+    post("week_rules",**limits)
+    def read(value,did=2):
+        return post("weekly",device_id=did,day="2025-04-10",value=value)
+    assert read(120)["season"]=="过渡季"
+    assert read(160)["status"]=="正常" and read(119)["status"]=="偏低"
+    assert not sent
+    assert read(161)["status"]=="偏高" and len(sent)==1
+    state=lambda:client.get("/api/state").json()
+    a=state()["alerts"][0]
+    assert a["review_status"]=="待复核" and a["upper"]==160 and a["lower"]==120
+    assert client.post("/api/close",json=dict(operator="甲",id=a["id"],note="先关单")).status_code==400
+    review=dict(id=a["id"],value=161,rule_id=a["rule_id"],decision="已忽略",note="核对计划试机")
+    post("week_review",**review)
+    assert state()["alerts"][0]["review_status"]=="已忽略"
+    assert client.post("/api/week_review",json={**review,"operator":"甲"}).status_code==400
+    read(145)
+    read(180)
+    a=state()["alerts"][0]
+    post("week_review",id=a["id"],value=180,rule_id=a["rule_id"],decision="已确认",note="确认异常")
+    rid=post("repairs",alert_id=a["id"],note="检查止回阀")["id"]
+    post("review",id=rid,note="已试运行",passed=True)
+    assert state()["alerts"][0]["status"]=="已处理"
+    assert state()["alerts"][0]["review_status"]=="已确认"
+    assert len([r for r in client.get('/api/export').json()['history'] if '预警复核' in r['action']])==2
+
+def test_care_lifecycle(demo):
+    client,post,_=demo
+    def care(event,**payload):
+        return post("care",event=event,device_id=2,detail=event,payload=payload)
+    def export():
+        return client.get("/api/export").json()
+    def device():
+        return export()["devices"][1]
+    score=dict(values=[0]*28,dimensions=[60]*5,score=60,grade="预警",action="检修",template="通用",red="未触发",memo="")
+    for state in ("备用","停机","故障停用","报废/封存","运行"):
+        care("运行状态",state=state,approved=True,approval="试验-01",reason="人工核实")
+        assert device()["operating_state"]==state
+        if state!="运行":
+            res=client.post("/api/care",json=dict(event="健康评估",operator="李",device_id=2,detail="测试",payload=score))
+            assert res.status_code==400
+    care("健康评估",**score)
+    order=export()["repairs"][-1]
+    assert order["status"]=="待检修" and device()["operating_state"]=="维修中"
+    from datetime import date
+    assert (date.fromisoformat(order['due'])-date.fromisoformat(s.today())).days==7
+    post("review",id=order["id"],passed=True,note="已试运行")
+    assert device()["operating_state"]=="运行"
+    care("健康评估",**{**score,"score":49,"grade":"高危"})
+    data=export()
+    assert {r['payload']['recipient'] for r in data["care"] if r["event"]=="站内通知"}=={"责任人","主管"}
+    task=next(r for r in data['care'] if r['event']=="大修报废评估")
+    care("评估结论",task_id=task["id"],conclusion="待现场确认")
+    care("问诊归档",report="排污泵异响")
+    assert device()["health_grade"]=="高危"
+    assert '排污泵异响' in client.get('/api/export?fmt=csv').content.decode('utf-8-sig')
+    assert any(c["type"]=="地库公共照明" for c in data['cases'])
+    assert client.get('/api/history?category=运行状态').json()['total']>=7

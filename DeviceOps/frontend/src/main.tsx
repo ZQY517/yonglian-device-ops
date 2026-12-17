@@ -8,15 +8,24 @@ import {Dashboard} from './Dashboard'
 import {Page,GroupPage} from './Pages'
 import {Dialog} from './Dialog'
 import './style.css'
-const icons=[LayoutDashboard,Boxes,ClipboardCheck,ChartNoAxesCombined,Bell,Wrench,History,Download,Settings,ScanLine,ChartSpline]
-const scan=Number(location.pathname.match(/^\/inspect\/(\d+)/)?.[1]||0)
+import './care.css'
+import {assessmentTasks} from './model'
+import {Health} from './Health'
+import {Consult} from './Consult'
+import {Knowledge} from './Advice'
+import {HeartPulse,Stethoscope,BookOpen} from 'lucide-react'
+import {standalone} from './service'
+const routes=['','devices','inspection','power','alerts','repairs','history','export','settings','inspect','weekly','health','consult','knowledge']
+const icons=[LayoutDashboard,Boxes,ClipboardCheck,ChartNoAxesCombined,Bell,Wrench,History,Download,Settings,ScanLine,ChartSpline,HeartPulse,Stethoscope,BookOpen]
+const scan=Number((standalone&&new URLSearchParams(location.search).get('inspect'))||location.pathname.match(/^\/inspect\/(\d+)/)?.[1]||0)
 const initial:User=JSON.parse(localStorage.getItem('xw-user')||'null')||{operator:scan?'巡检员':'陈明',role:scan?'操作员':'管理员'}
 function App(){
-  const [route,jump]=useState<Route>({page:scan?9:location.hash==='#weekly'?10:location.hash==='#devices'?1:0,id:scan})
+  const [route,jump]=useState<Route>({page:scan?9:Math.max(0,routes.indexOf(location.hash.slice(1).split('/')[0])),id:scan||Number(location.hash.split('/')[1])||undefined})
   const {page}=route
   const [u,setU]=useState<User>(initial),[s,set]=useState<State>()
   const [m,open]=useState<Modal|null>(null),[busy,saving]=useState(false),[err,error]=useState('')
   const [menu,menuSet]=useState(false),[side,sidebar]=useState(false),[narrow,collapse]=useState(false)
+  const [legacy,markLegacy]=useState(false)
   const [msg,message]=useState(''),[offline,fail]=useState(false),[tick,rot]=useState(false)
   const timer=useRef(0),req=useRef(0),selected=useRef('')
   function toast(text:string){message(text);clearTimeout(timer.current);timer.current=window.setTimeout(()=>message(''),3600)}
@@ -26,12 +35,13 @@ function App(){
     const request=++req.current
     try{
       const state=await api<State>('state'+(selected.current?'?day='+selected.current:''))
-      if(request===req.current){set(state);fail(false)}
+      if(request===req.current){markLegacy(!state.care);set({...state,care:state.care||[]});fail(false)}
     }catch{fail(true)}
   }
   function go(page:number,filter?:string,id?:number){
     open(null);sidebar(false);menuSet(false);jump({page,filter,id})
-    if(page!==9)history.replaceState(null,'',page===10?'/#weekly':page===1?'/#devices':'/')
+    if(page===9&&id)history.replaceState(null,'',standalone?location.pathname+'?inspect='+id:'/inspect/'+id)
+    if(page!==9)history.replaceState(null,'',(standalone?location.pathname:'/')+(page?'#'+routes[page]+(id&&[10,11,12,13].includes(page)?'/'+id:''):''))
     if(page!==3&&selected.current)refresh('')
     window.scrollTo(0,0)
   }
@@ -42,7 +52,7 @@ function App(){
       await api(path,{...u,...body})
       await refresh(path==='power'?(body as {day:string}).day:undefined)
       toast(text);open(null);return true
-    }catch(e){error(e instanceof Error?e.message:'保存失败，请稍后重试');return false}
+    }catch(e){const why=e instanceof Error?e.message:'保存失败，请稍后重试';error(why);if(!m)toast(why);return false}
     finally{saving(false)}
   }
   useEffect(()=>{
@@ -63,7 +73,7 @@ function App(){
   const date=new Date(s.today+'T12:00:00').toLocaleDateString('zh-CN',{month:'long',year:'numeric',day:'numeric',weekday:'long'})
   const nav=(i:number)=>{
     const Icon=icons[i]
-    return <button key={i} title={pages[i]} onClick={()=>go(i)} className={'navitem '+(page===i?'active':'')}><Icon size={19}/><span>{pages[i]}</span>{i===4&&unresolved.length>0&&<b>{unresolved.length}</b>}</button>
+    return <button key={i} title={pages[i]} onClick={()=>go(i)} className={'navitem '+(page===i?'active':'')}><Icon size={19}/><span>{pages[i]}</span>{i===4&&unresolved.length>0&&<b>{unresolved.length}</b>}{i===11&&assessmentTasks(s!).length>0&&<b>{assessmentTasks(s!).length}</b>}</button>
   }
   const profile=<button className="profile" title="切换操作员" onClick={()=>open({type:'切换操作员'})}><strong>{u.operator.slice(-1)}</strong><span>{u.operator}<small>{u.role}</small></span><ChevronDown size={15}/></button>
   const logo=<button className="brand" aria-label="永联物业" onClick={()=>go(0)}><img src="/logo.svg"/><strong>永联物业</strong></button>
@@ -79,11 +89,11 @@ function App(){
     <>{qr}{btn('分组巡检',ScanLine,true)}</>,<><button className="btn" onClick={()=>go(10)}><ChartSpline size={16}/>周能耗</button>{btn('录入用电量',Plus,true)}</>,
     <button className="btn" onClick={()=>go(6,'告警')}><History size={16}/>告警历史</button>,btn('登记维修',Plus,true),null,null,null,null,<button className="btn" onClick={()=>go(3)}><Zap size={16}/>日功耗分析</button>]
   return <div className={'app '+(narrow?'narrow ':'')+(side?'side ':'')}>
-    {page===9?<><header className="scanhead">{logo}{profile}</header><GroupPage c={c} id={route.id!}/></>:<>
+    {page===9?<><header className="scanhead">{logo}<span className="demoLabel">公开演示</span>{profile}</header><GroupPage c={c} id={route.id!}/></>:<>
       {side&&<div className="shade" onClick={()=>sidebar(false)}/>}
       <aside>
         {logo}
-        <nav><small>工作空间</small>{[0,1,2,3,10,4,5].map(nav)}<hr/><small>数据管理</small>{[6,7].map(nav)}</nav>
+        <nav><small>工作空间</small>{[0,1,2,12,11,3,10,4,5].map(nav)}<hr/><small>数据管理</small>{[13,6,7].map(nav)}</nav>
         <div className="sidefoot">
           <button className="navitem" onClick={()=>open({type:'使用帮助'})} title="使用帮助"><CircleHelp size={19}/><span>使用帮助</span></button>
           {nav(8)}
@@ -93,7 +103,7 @@ function App(){
       <div className="workspace">
         <header>
           <button className="iconbtn toggle" aria-label="切换导航" onClick={()=>window.innerWidth<=900?sidebar(true):collapse(!narrow)}><PanelLeft size={19} className="desktop"/><Menu size={21} className="mobile"/></button>
-          <span className="headtitle">永联物业<span>设备全生命周期数智化平台</span></span>
+          <span className="headtitle">永联物业<span>设备全生命周期数智化平台</span></span><span className="demoLabel">公开演示</span>
           <button className="search" aria-label="快速搜索" onClick={()=>open({type:'快速搜索'})}><Search size={16}/><span>搜索设备、分组</span><kbd>Ctrl K</kbd></button>
           <button className="iconbtn bell" aria-label="未结告警" onClick={()=>go(4,'未结')}><Bell size={20}/>{!!unresolved.length&&<i/>}</button>
           {profile}
@@ -103,8 +113,9 @@ function App(){
             {page===0&&<><span className="date"><CalendarDays size={15}/>{date.replace('星期','  星期')}</span>
               <button className={'iconbtn '+(tick?'spin':'')} title={'数据更新于 '+s.time.slice(11,19)+' · 点击刷新'} onClick={()=>{rot(true);refresh().then(()=>setTimeout(()=>rot(false),500))}}><RefreshCw size={14}/></button></>}
           </div><div className="actions">{actions[page]}</div></div>
+          {legacy&&<div className="notice warn">当前版本要求新版服务，请重新运行 start.cmd。</div>}
           {offline&&<div className="notice warn">服务暂时无法连接，正在显示上次查询的数据。<button className="link" onClick={()=>refresh()}>重新连接</button></div>}
-          {page===0?<Dashboard c={c}/>:page===10?<WeeklyPage key={JSON.stringify(route)} c={c} route={route}/>:<Page key={JSON.stringify(route)} c={c} route={route}/>}
+          {page===11?<Health key={JSON.stringify(route)} c={c} route={route}/>:page===12?<Consult key={JSON.stringify(route)} c={c} route={route}/>:page===13?<Knowledge key={JSON.stringify(route)} c={c} route={route}/>:page===0?<Dashboard c={c}/>:page===10?<WeeklyPage key={JSON.stringify(route)} c={c} route={route}/>:<Page key={JSON.stringify(route)} c={c} route={route}/>}
         </main>
       </div>
     </>}

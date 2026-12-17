@@ -45,11 +45,12 @@ def launch():
     port=args.port or (8766 if args.lan else 8765)
     url=f"http://127.0.0.1:{port}/"
     # If the earlier demo is running, leave its process alone and use the new API.
-    if not args.port and available(url):
+    while not args.port and available(url):
         with urllib.request.urlopen(url+"openapi.json",timeout=3) as response:
-            if "/api/weekly" not in json.load(response)["paths"]:
-                port+=2
-                url=f"http://127.0.0.1:{port}/"
+            if "/api/care" in json.load(response)["paths"]:
+                break
+        port+=2
+        url=f"http://127.0.0.1:{port}/"
     if available(url):
         print("Already running at "+url)
         if args.open:

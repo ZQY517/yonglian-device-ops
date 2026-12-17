@@ -23,6 +23,7 @@ data/
 wheels-win310/
 node_modules/
 dist/
+CloudflarePages/site/
 DeviceOps/static/
 __pycache__/
 *.py[cod]

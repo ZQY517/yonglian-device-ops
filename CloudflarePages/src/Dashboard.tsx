@@ -1,16 +1,17 @@
 import {useState,useId} from 'react'
 import {ArrowDownRight, ArrowUpRight, ArrowRight, ChevronRight, Gauge, Zap, Layers3, Inbox, ChartSpline} from 'lucide-react'
 import {type Alert, type State,type Ctx,look,num,dt,rate,kinds,colors,statuses} from './data'
+import {reviewState,needsReview} from './model'
 import {Art} from './Art'
 
 export function Empty({text='暂无记录'}:{text?:string}){
   return <div className="empty"><Inbox size={32} strokeWidth={1.5}/>{text}</div>
 }
 export function Tag({value}:{value:string}){
-  const color=['待处理','待排查','待复核','未巡检','待发送'].includes(value)?'orange':
-  ['异常','偏高','偏低','待返修','发送失败'].includes(value)?'red':
+  const color=['待处理','待检修','待排查','待复核','未巡检','待发送'].includes(value)?'orange':
+  ['故障停用','异常','偏高','偏低','待返修','发送失败'].includes(value)?'red':
   ['处理中','维修中','逐台排查'].includes(value)?'blue':
-  ['正常','正常运行','已发送','已巡检','已完成','已处理','复核通过'].includes(value)?'green':'gray'
+  ['无待办','运行','已确认','正常','正常运行','已发送','已巡检','已完成','已处理','复核通过'].includes(value)?'green':'gray'
   return <span className={'tag '+color}><i/>{value}</span>
 }
 export function Kind({kind}:{kind:string}){
@@ -32,7 +33,7 @@ export function AlertTable({c,items,brief=false}:{c:Ctx,items:Alert[],brief?:boo
       <td className="reason"><Reason a={a}/></td>
       <td className="time">{dt(a.time).slice(brief?5:0)}</td>
       {!brief&&<><td>{a.operator}</td><td>{a.delivery}</td></>}
-      <td><Tag value={a.status}/></td><td><button className="link">{a.status==='待处理'?'处理':'详情'}</button></td>
+      <td><Tag value={reviewState(a)||a.status}/>{reviewState(a)&&!needsReview(a)&&<small>{a.status}</small>}</td><td><button className="link">{needsReview(a)?'复核':a.status==='待处理'?'处理':'详情'}</button></td>
     </tr>)}</tbody></table></div>
 }
 
@@ -100,7 +101,7 @@ function Distribution({c}:{c:Ctx}){
   let offset=0
   const gap=counts.filter(Boolean).length>1?0.85:0
   return <div className="panel distribution">
-    <div className="panelhead"><h2>设备状态分布</h2><button className="iconbtn" title="进入设备台账" onClick={()=>go(1)}><ChevronRight size={19}/></button></div>
+    <div className="panelhead"><h2>设备处置状态分布</h2><button className="iconbtn" title="进入设备台账" onClick={()=>go(1)}><ChevronRight size={19}/></button></div>
     <div className="dist-body">
       <div className="donut">
         <svg viewBox="0 0 120 120">

@@ -2,6 +2,8 @@ import {useState,type CSSProperties} from 'react'
 import {CalendarDays,ChevronLeft,ChevronRight,Plus,SlidersHorizontal,Sun,Snowflake,Lightbulb,Activity} from 'lucide-react'
 import {look,num,dt,kinds,type State,type Ctx,type Route} from './data'
 import {monday,shift,ruleAt,weekInfo,judgment,latestWeeks,type Weekly,type WeekInfo,type WeekRule} from './weekly-model.js'
+import {Suggestions} from './Advice'
+import {reviewState} from './model'
 import {Tag,Empty} from './Dashboard'
 import './weekly.css'
 
@@ -103,6 +105,7 @@ export function WeeklyPage({c,route}:{c:Ctx,route:Route}){
       <label>分析设备<select aria-label="分析设备" value={id} onChange={e=>go(10,undefined,+e.target.value)}>{devices.map(v=>
         <option key={v.id} value={v.id}>{label(v.id)} ／ {gl(v.group_id)}{!ruleAt(s,v.id,current)?'  · 未设基准':''}</option>)}</select></label>
       <div className="actions">
+        {admin&&<button className="btn" onClick={()=>open({type:'批量设置基准',id})}>批量基准</button>}
         {admin&&<button className="btn" onClick={setting}><SlidersHorizontal size={16}/>设置基准</button>}
         <button className="btn primary" onClick={()=>enter()} disabled={!rules}><Plus size={17}/>录入周能耗</button>
       </div>
@@ -115,19 +118,21 @@ export function WeeklyPage({c,route}:{c:Ctx,route:Route}){
           <div><span>区间周均值</span><strong>{num(avg)}</strong> kWh</div>
           <div><span>异常 / 已录入</span><strong className={out.length?'danger':''}>{out.length}</strong> / {filled.length} 周</div>
         </div>
-        <div className="wk-key"><span><i/>实际用电</span><span><i/>动态基线</span><span><i/>正常范围</span><span><i/>越界预警</span></div>
+        <div className="wk-key"><span><i/>实际用电</span><span><i/>动态基线</span><span><i/>正常范围</span><span><i/>越界异常</span></div>
         <EnergyPlot key={end+n+id} points={points}/>
         <div className="wk-note"><Lightbulb size={16}/>{explanation}</div>
       </section>
       <section className="panel week-side">
         <div className="panelhead"><h2>季节基准</h2>{rules&&<span>{short(end)} 起</span>}</div>
         {rules&&baseline?<><RangeSummary rule={rules} season={baseline.season}/>
+          {!!rules.transition_months?.length&&<p>过渡季优先 · {rules.transition_months.join('、')} 月　{rules.transition_min}–{rules.transition_max} kWh/周 {baseline.season==='过渡季'?'（当周）':''}</p>}
           <div className="wk-current"><Activity size={16}/>当周动态基线<b>{units(baseline.baseline)}</b></div>
-          <p>按周一月份选季节。取前 4 周同一基准下、同季且正常的读数中位数，无样本时取区间中点。预警只看上下限。</p>
+          <p>按周一月份选季节。取前 4 周同一基准下、同季且正常的读数中位数，无样本时取区间中点。偏高预警，偏低标记异常。</p>
           <small>设置人　{rules.operator}　 ·　{dt(rules.time).slice(0,10)}</small>
         </>:<><Empty text="尚未设置冬夏季基准"/>{admin?<button className="btn soft" onClick={setting}>设置此设备基准</button>:<p>请管理员设置后再录入。</p>}</>}
       </section>
     </div>
+    <Suggestions c={c} id={id} readings={out.slice().reverse().map(p=>p.row!)}/>
     <section className="panel week-table">
       <div className="panelhead"><h2>每周明细</h2>
         <div className="wk-tools">
@@ -148,7 +153,7 @@ export function WeeklyPage({c,route}:{c:Ctx,route:Route}){
             <td><b className={abnormal(p)?'danger':''}>{num(r?.value)}</b></td>
             <td>{l?num(l.lower)+' – '+num(l.upper):'未设基准'}</td>
             <td>{num(l?.baseline,3)}</td><td><Tag value={r?.status||'未录入'}/></td><td>{r?.operator||'—'}</td>
-            <td><div className="inline">{alert&&<button className="link" onClick={()=>open({type:'告警详情',id:alert.id})}>预警</button>}
+            <td><div className="inline">{alert&&<button className="link" onClick={()=>open({type:'告警详情',id:alert.id})}>{reviewState(alert)||'预警'}</button>}
             {l?<button className="link" onClick={()=>enter(day)}>{r?'修正':'录入'}</button>:admin&&<button className="link" onClick={setting}>设置基准</button>}</div></td>
           </tr>
         })}</tbody></table></div>}
@@ -158,6 +163,7 @@ export function WeeklyPage({c,route}:{c:Ctx,route:Route}){
 
 export function RuleFields({s,id}:{s:State,id:number}){
   const current=ruleAt(s,id,monday(s.today))
+  const [transition,select]=useState<number[]>(current?.transition_months||[])
   const [winter,setWinter]=useState(current?.winter_from??11)
   const [summer,setSummer]=useState(current?.summer_from??5)
   return <>
@@ -173,6 +179,11 @@ export function RuleFields({s,id}:{s:State,id:number}){
             defaultValue={w?(i?current?.winter_max:current?.winter_min):(i?current?.summer_max:current?.summer_min)} placeholder={i?'上限':'下限'}/></label>)}</div>
       </div>
     })}
+    <div className="transition"><h3>过渡季（选填）</h3><p>选择需要单独设定的月份，优先于冬夏季范围。</p>
+      <div className="inline wrap">{months.map(m=><button key={m} className={transition.includes(m)?'on':''} type="button" aria-pressed={transition.includes(m)} onClick={()=>select(transition.includes(m)?transition.filter(v=>v!==m):[...transition,m])}>{m} 月</button>)}</div>
+      <input type="hidden" name="transition_months" value={transition.join(',')}/>
+      {!!transition.length&&<div className="fields">{['min','max'].map((key,i)=><label key={key}>过渡季{i?'上限':'下限'}<input name={'transition_'+key} required min="0" step=".01" type="number" defaultValue={i?current?.transition_max:current?.transition_min}/></label>)}</div>}
+    </div>
     <p>每周按周一所在月份归季。首次设置也用于补录历史周。修改从本周生效，自动复算本周已录入值，往周记录保持原基准。</p>
   </>
 }
@@ -189,7 +200,7 @@ export function WeekFields({s,id,day,setDay}:{s:State,id:number,day:string,setDa
       {prev&&<span>原读数 {units(prev.value)} · 保存后保留修正记录</span>}</div>
     <label>整周用电量（kWh）<input type="number" step="0.01" min="0" max="1000000000" name="value" placeholder="输入周一至周日的合计值" required value={raw} onChange={e=>input(e.target.value)}/></label>
     {status&&info&&+raw>=0?<div className={'wk-check '+(status==='正常'?'green':'red')}>
-      {status==='正常'?'正常，位于基准范围内':(status==='偏高'?'高于上限 '+units(+raw-info.upper):'低于下限 '+units(info.lower-+raw))+'，保存后预警'}
+      {status==='正常'?'正常，位于基准范围内':(status==='偏高'?'高于上限 '+units(+raw-info.upper):'低于下限 '+units(info.lower-+raw))+(status==='偏高'?'，保存后待复核':'，仅标记异常')}
     </div>:<p>按整周合计值判断。恰好等于上下限均正常，未录入的周不参与比较。</p>}
   </>
 }

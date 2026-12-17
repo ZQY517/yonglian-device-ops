@@ -100,7 +100,7 @@ def change(db, table, key, **data):
     fields = ",".join(f"{k}=?" for k in data)
     db.execute(f"UPDATE {table} SET {fields} WHERE id=?", (*data.values(), key))
 
-CATEGORIES = {"devices":"设备","types":"设备类型","groups_":"分组","inspections":"巡检","weekly":"周能耗","week_rules":"能耗基准",
+CATEGORIES = {"care":"健康与诊断","devices":"设备","types":"设备类型","groups_":"分组","inspections":"巡检","weekly":"周能耗","week_rules":"能耗基准",
               "wear":"耗损","power":"功耗","repairs":"维修","alerts":"告警"}
 
 def log(db, table, key, action, detail, op, t):
@@ -117,9 +117,23 @@ def log(db, table, key, action, detail, op, t):
         g = get(db, "groups_", gid)
         row["group_name"] = g["name"]
         row["type_name"] = get(db, "types", g["type_id"])["name"]
-    add(db, "events", category=CATEGORIES[table], action=action, record_id=key, device_id=did,
+    if table=="care":
+        row["payload"]=json.loads(row["payload"])
+    add(db, "events", category=row["event"] if table=="care" else CATEGORIES[table], action=action, record_id=key, device_id=did,
         group_id=gid, operator=op, time=t, day=row["day"] if table in ("power","weekly") else t[:10],
         kind=kind, detail=detail, snapshot=json.dumps(row, ensure_ascii=False))
+
+def care_log(db,event,did,detail,payload,op,t):
+    key=add(db,"care",event=event,device_id=did,group_id=get(db,"devices",did)["group_id"] if did else None,
+            payload=json.dumps(payload,ensure_ascii=False),detail=detail,operator=op,time=t)
+    log(db,"care",key,event,detail,op,t)
+    return key
+
+def auto_state(db,did,state,reason,op,t):
+    care_log(db,"运行状态",did,state+" · "+reason,dict(state=state,reason=reason),op,t)
+
+def pending_week(a):
+    return a["kind"]=="周能耗预警" and a["status"]==PENDING and a.get("review_status") in (None,"待复核")
 
 def group_for(db, type_id, op, t):
     get(db,"types",type_id)
@@ -182,17 +196,22 @@ def evaluate(db, kind, did, gid, day, value, base, limit, refs, above, op, t, no
         alert=prev[0]
         if not above:
             change(db,"alerts",alert["id"],is_above=0)
+            if pending_week(alert):
+                change(db,"alerts",alert["id"],review_status="已解除")
             if alert["status"]==PENDING:
                 state_change(db,alert,DONE,"读数已恢复，自动关闭",op,t)
             else:
                 log(db,"alerts",alert["id"],"解除异常","读数已恢复",op,t)
         elif (value,base,limit,refs)!=(alert["value"],alert["baseline"],alert["threshold"],alert["refs"]) or any(alert[k]!=v for k,v in limits.items()):
+            if limits and alert["status"]==PENDING:
+                change(db,"alerts",alert["id"],review_status="待复核",reviewer=None,review_note=None,reviewed_at=None)
             change(db,"alerts",alert["id"],value=value,baseline=base,threshold=limit,refs=refs,**limits)
             log(db,"alerts",alert["id"],"更新读数",f"{kind} · 当前值 {value:g}",op,t)
         return
     if not above:
         return
     delivery="演示数据" if notify is None else ("待发送" if os.getenv("FEISHU_WEBHOOK") else "未配置")
+    if limits:limits={**limits,"review_status":"待复核"}
     key=add(db,"alerts",kind=kind,device_id=did,group_id=gid,day=day,value=value,baseline=base,
         threshold=limit,refs=refs,status=PENDING,is_above=1,operator=op,time=t,delivery=delivery,**limits)
     desc=(f"耗损率 {value:g}%，请安排维修或评估退役" if kind==WEAR else
@@ -229,7 +248,10 @@ def inspect(db, gid, did, result, note, op, t):
     if did:
         if device(db,did)["group_id"]!=gid:
             raise ValueError("设备不属于当前分组")
+        was=get(db,"devices",did)["fault"]
         change(db,"devices",did,fault=int(result=="异常"))
+        if (was or result=="异常") and not db.execute("SELECT 1 FROM repairs WHERE device_id=? AND status!='已完成'",(did,)).fetchone():
+            auto_state(db,did,"故障停用" if result=="异常" else "运行","逐台排查 · "+result,op,t)
     elif not db.execute("SELECT id FROM devices WHERE group_id=? AND retired=0",(gid,)).fetchone():
         raise ValueError("该组没有在用设备")
     if result=="异常" and not note:
@@ -240,7 +262,7 @@ def inspect(db, gid, did, result, note, op, t):
 def repair(db, aid, did, note, op, t):
     alert=get(db,"alerts",aid) if aid else None
     if alert:
-        if alert["status"]!=PENDING:
+        if alert["status"]!=PENDING or pending_week(alert):
             raise ValueError("该告警已处理或已关联维修")
         did=alert["device_id"]
         gid=alert["group_id"]
@@ -248,6 +270,7 @@ def repair(db, aid, did, note, op, t):
         gid=device(db,did)["group_id"]
     key=add(db,"repairs",alert_id=aid,device_id=did,group_id=gid,note=note,status="待复核",operator=op,time=t)
     log(db,"repairs",key,"登记维修",note,op,t)
+    if did:auto_state(db,did,"维修中",f"维修单 WX-{key}",op,t)
     if alert:
         state_change(db,alert,ACTIVE,f"关联维修单 WX-{key:03d}",op,t)
     return key
@@ -262,5 +285,6 @@ def review(db, rid, passed, note, op, t):
     if passed:
         if rec["alert_id"]:
             state_change(db,get(db,"alerts",rec["alert_id"]),DONE,note,op,t)
-        if rec["device_id"]:
+        if rec["device_id"] and not db.execute("SELECT 1 FROM repairs WHERE device_id=? AND status!='已完成'",(rec["device_id"],)).fetchone():
             change(db,"devices",rec["device_id"],fault=0)
+            auto_state(db,rec["device_id"],"运行","维修复核通过 · "+note,op,t)

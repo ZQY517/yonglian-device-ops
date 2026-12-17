@@ -23,6 +23,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, ConfigDict, Field, StringConstraints
 import store as s
 import weekly
+import care
 from sample import seed, upgrade_catalog
 
 def initialize():
@@ -30,6 +31,7 @@ def initialize():
     with s.session() as db:
         db.executescript(s.SCHEMA)
         weekly.initialize(db)
+        care.initialize(db)
     with s.session(True) as db:
         version=db.execute("PRAGMA user_version").fetchone()[0]
         if version < 3:
@@ -87,7 +89,22 @@ class WeeklyForm(Action):
     device_id:int
     day:date
     value:float=Field(ge=0,le=1e9)
+class CareForm(Action):
+    event:Text
+    device_id:int|None=None
+    detail:Note
+    payload:dict
+class WeekReview(Action):
+    id:int
+    decision:Literal["已确认","已忽略"]
+    value:float
+    rule_id:int
+    note:Note
 class WeekRuleForm(Action):
+    device_ids:list[int]|None=Field(None,min_length=1,max_length=100)
+    transition_months:list[Annotated[int,Field(ge=1,le=12)]]=Field(default_factory=list,max_length=10)
+    transition_min:float|None=None
+    transition_max:float|None=None
     device_id:int
     winter_from:int=Field(ge=1,le=12)
     summer_from:int=Field(ge=1,le=12)
@@ -174,6 +191,8 @@ def save_device(x:DeviceForm):
     with s.session(True) as db:
         op,t=x.operator,s.now()
         prev=s.get(db,"devices",x.id) if x.id is not None else {}
+        if bool(prev.get("retired"))!=x.retired:
+            raise ValueError("请通过运行状态登记报废或恢复审批")
         gid=prev.get("group_id")
         if not gid or s.get(db,"groups_",gid)["type_id"]!=x.type_id:
             if gid and db.execute("SELECT id FROM power WHERE device_id=? LIMIT 1",(x.id,)).fetchone():
@@ -200,13 +219,34 @@ def wear(x:WearForm, bg:BackgroundTasks):
     bg.add_task(notify,ids)
     return {"ok":True}
 
+@app.post("/api/care")
+def submit_care(x:CareForm):
+    with s.session(True) as db:
+        return {"id":care.submit(db,x,s.now())}
+
+@app.post("/api/week_review")
+def week_review(x:WeekReview):
+    with s.session(True) as db:
+        a=s.get(db,"alerts",x.id)
+        if not s.pending_week(a) or a["rule_id"]!=x.rule_id or a["value"]!=x.value:
+            raise ValueError("请刷新预警状态后重试")
+        t=s.now()
+        fields=dict(review_status=x.decision,review_note=x.note,reviewed_at=t,reviewer=x.operator)
+        if x.decision=="已忽略":
+            fields.update(status=s.DONE,handler=x.operator,handled_at=t,resolution=x.note)
+        s.change(db,"alerts",x.id,**fields)
+        s.log(db,"alerts",x.id,"预警复核 · "+x.decision,x.note,x.operator,t)
+    return {"ok":True}
+
 @app.post("/api/week_rules")
 def save_week_rule(x:WeekRuleForm,bg:BackgroundTasks):
     x.admin()
     ids=[]
     with s.session(True) as db:
-        limits=x.model_dump(exclude={'operator','role','device_id'})
-        key=weekly.rule(db,x.device_id,limits,x.operator,s.now(),ids)
+        limits=x.model_dump(exclude={'operator','role','device_id','device_ids'})
+        t=s.now()
+        for did in dict.fromkeys(x.device_ids or [x.device_id]):
+            key=weekly.rule(db,did,limits.copy(),x.operator,t,ids)
     bg.add_task(notify,ids)
     return {'id':key}
 
@@ -251,7 +291,7 @@ def review(x:ReviewForm):
 def close(x:CloseForm):
     with s.session(True) as db:
         a=s.get(db,"alerts",x.id)
-        if a["status"]!=s.PENDING:
+        if a["status"]!=s.PENDING or s.pending_week(a):
             raise ValueError("请通过关联维修单复核")
         s.state_change(db,a,s.DONE,x.note,x.operator,s.now())
     return {"ok":True}
@@ -278,7 +318,8 @@ def dashboard(request:Request, day:date|None=None):
     selected=day.isoformat() if day else today
     with s.session() as db:
         data={k:s.rows(db,"SELECT * FROM "+("groups_" if k=="groups" else k)+" ORDER BY id")
-              for k in ("devices","types","groups","week_rules","weekly")}
+              for k in ("devices","types","groups","week_rules","weekly","care")}
+        care.decode(data)
         for k in ("alerts","repairs","inspections","wear"):
             data[k]=s.rows(db,f"SELECT * FROM {k} ORDER BY time DESC, id DESC")
         data["readings"]=s.rows(db,"SELECT * FROM readings WHERE day=?",selected)
@@ -320,7 +361,7 @@ def events(start:str="",end:str="",device_id:int=0,group_id:int=0,operator:str="
     return {"total":len(data),"items":data[offset:offset+20]}
 
 @app.get("/api/export")
-def download(fmt:Literal["json","csv"]="json",table:Literal["all","devices","groups","types","inspections","wear","power","weekly","week_rules","repairs","alerts","history"]="all",
+def download(fmt:Literal["json","csv"]="json",table:Literal["all","care","cases","devices","groups","types","inspections","wear","power","weekly","week_rules","repairs","alerts","history"]="all",
              start:str="",end:str="",device_id:int=0,group_id:int=0,operator:str="",kind:str="",category:str=""):
     with s.session() as db:
         bundle={}
@@ -331,6 +372,14 @@ def download(fmt:Literal["json","csv"]="json",table:Literal["all","devices","gro
                 if key=="power":
                     query="SELECT p.*, (r.id IS NOT NULL) AS is_latest FROM power p LEFT JOIN readings r ON p.id=r.id"
                 bundle[label]=s.rows(db,query)
+        care.decode(bundle)
+        if table in ("cases","all"):
+            bundle["cases"]=json.loads((s.ROOT/"frontend"/"src"/"cases.json").read_text(encoding="utf8"))
+        if "devices" in bundle:
+            care.ledger(db,bundle["devices"])
+        for a in bundle.get("alerts",[]):
+            if s.pending_week(a):
+                a["review_status"]="待复核"
         if table in ("all","history"):
             bundle["history"]=history(db,start,end,device_id,group_id,operator,kind,category)
     headers={"Content-Disposition":f'attachment; filename="yonglian-{table}-{s.today()}.{fmt}"'}
@@ -341,7 +390,7 @@ def download(fmt:Literal["json","csv"]="json",table:Literal["all","devices","gro
     w=csv.DictWriter(file,fieldnames=fields)
     w.writeheader()
     def safe(v):
-        if isinstance(v,dict):
+        if isinstance(v,(dict,list)):
             return json.dumps(v,ensure_ascii=False)
         return "'"+v if isinstance(v,str) and v.lstrip().startswith(("=","+","-","@")) else v
     for key,records in bundle.items():

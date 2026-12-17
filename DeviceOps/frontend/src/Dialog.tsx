@@ -2,6 +2,10 @@ import {useState, type ReactNode, type FormEvent} from 'react'
 import {X,Search,Copy,Download,ChevronRight,ExternalLink} from 'lucide-react'
 import {type Ctx,type Modal,type User,dt,num,look,kinds,statuses} from './data'
 import {Kind,Tag,Empty,Reason} from './Dashboard'
+import {StateForm,Properties} from './Health'
+import {Experience} from './Advice'
+import {needsReview,reviewState} from './model'
+import {groupQR,groupURL,standalone} from './service'
 import {RuleFields,WeekFields} from './Weekly'
 import {monday,shift,weekInfo,judgment} from './weekly-model.js'
 import {Select,Tabs} from './Pages'
@@ -19,10 +23,12 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
   const [values,read]=useState<Record<number,string>>({})
   const [warn,warning]=useState('')
   const [tid,choose]=useState(0)
+  const [ids,setIds]=useState<number[]>(m.id?[m.id]:[])
+  const [decision,decide]=useState('已确认')
   const [aid,selectAlert]=useState(m.mode==='alert'?String(m.id):'')
   const d=dev(+did),a=s.alerts.find(a=>a.id===m.id),r=s.repairs.find(r=>r.id===m.rid)
-  const qr='/api/qr/'+gid+'?base='+encodeURIComponent(base)
-  const url=base.replace(/\/+$/,'')+'/inspect/'+gid
+  const qr=title==='巡检二维码'?groupQR(base,gid):''
+  const url=groupURL(base,gid)
   const groupChoice=<label>设备分组<Select list={groups.map(g=>[String(g.id),gn(g.id)])} value={gid} set={v=>{groupSet(v);devSet('0')}}/></label>
   const available=s.devices.filter(v=>!v.retired)
   const deviceChoice=<label>选择设备<Select all="请选择设备" list={available.map(v=>[String(v.id),label(v.id)+' / '+gl(v.group_id)])} value={did==='0'?'':did} set={devSet}/></label>
@@ -48,24 +54,31 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
       return ok
     }
     switch(title){
-      case '设置能耗基准':{
+      case '新增节能经验':
+        await write('care',{event:'自有经验',device_id:null,detail:body.type+' · '+body.feature,payload:body},'经验已加入知识库')
+        break
+      case '批量设置基准':case '设置能耗基准':{
+        if(!ids.length)return warning('至少选择一台设备')
+        const transition_months=String(body.transition_months||'').split(',').filter(Boolean).map(Number)
+        if(transition_months.length>10||transition_months.length&&Number(body.transition_min)>=Number(body.transition_max))return warning('请检查过渡季月份和上下限')
+        delete body.transition_months
         const rule=Object.fromEntries(Object.entries(body).map(([k,v])=>[k,Number(v)]))
         if(rule.winter_from===rule.summer_from)return warning('冬夏季的起始月份不能相同')
         if(rule.winter_min>=rule.winter_max||rule.summer_min>=rule.summer_max)return warning('上限须大于下限')
-        if(await write('week_rules',{...rule,device_id:m.id},'已保存冬夏季能耗基准'))go(10,undefined,m.id)
+        if(await write('week_rules',{...rule,transition_months,device_id:ids[0],device_ids:ids},'已保存 '+ids.length+' 台设备的能耗基准'))go(10,undefined,ids[0])
         break
       }
       case '录入周能耗':{
         const start=monday(week),value=Number(body.value),limits=weekInfo(s,m.id!,start)
         if(!limits)return warning('请先设置该设备的基准')
         const outcome=judgment(value,limits)
-        if(await write('weekly',{day:start,value,device_id:m.id},'已保存周能耗 · '+outcome+(outcome==='正常'?'':'预警')))go(10,start,m.id)
+        if(await write('weekly',{day:start,value,device_id:m.id},'已保存周能耗 · '+outcome+(outcome==='偏高'?' · 待复核':outcome==='偏低'?' · 仅标记异常':'')))go(10,start,m.id)
         break
       }
       case '切换操作员':c.changeUser({operator,role:role as User['role']});open(null);toast('已切换为 '+operator);break
       case '新增设备':case '编辑设备':
         if(!body.type_id)return warning('请先新增设备类型')
-        await write('devices',{...body,id:m.id,type_id:Number(body.type_id),retired:body.retired==='on'},'设备信息已保存');break
+        await write('devices',{...body,id:m.id,type_id:Number(body.type_id),retired:!!d?.retired},'设备信息已保存');break
       case '设备类型':
         if(await write('types',{id:tid||undefined,name:term},'设备类型已保存'))open({type:'设备类型',mode:String(Date.now())})
         break
@@ -90,10 +103,24 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
       case '维修详情':
         await write('review',{id:m.rid,passed:flag==='正常',note},flag==='正常'?'复核完成':'已标记待返修');break
       case '告警详情':
+        if(a&&needsReview(a)){
+          await write('week_review',{id:a.id,decision,value:a.value,rule_id:a.rule_id,note},'预警'+decision)
+          break
+        }
         await write('close',{id:m.id,note},'告警已处理');break
     }
   }
   function contents(){
+    if(title==='变更运行状态'&&d)return <StateForm c={c} d={d}/>
+    if(title==='新增节能经验')return <><Experience c={c} id={m.id!}/>{submit('保存经验')}</>
+    if(title==='批量设置基准')return <>
+      <div className="between"><h3>已选择 {ids.length} 台</h3>
+        <button type="button" className="link" onClick={()=>setIds(available.filter(v=>group(v.group_id)?.type_id===group(d?.group_id)?.type_id).map(v=>v.id))}>选择同类型</button>
+        <button type="button" className="link" onClick={()=>setIds(available.map(v=>v.id))}>全选</button>
+        <button type="button" className="link" onClick={()=>setIds([])}>清空</button></div>
+      <div className="batch-list">{available.map(v=><label className="checkbox" key={v.id}><input type="checkbox" checked={ids.includes(v.id)} onChange={e=>setIds(e.target.checked?[...ids,v.id]:ids.filter(z=>z!==v.id))}/>{label(v.id)}</label>)}</div>
+      <p>以下面的设备为模板，将统一范围应用于已选设备。</p>
+      <RuleFields s={s} id={m.id!}/>{submit('应用到 '+ids.length+' 台设备')}</>
     if(title==='设置能耗基准')return <><RuleFields s={s} id={m.id!}/>{submit('保存基准')}</>
     if(title==='录入周能耗')return <><WeekFields s={s} id={m.id!} day={week} setDay={pickWeek}/>{submit('保存周能耗')}</>
     if(title==='切换操作员')return <>{opField}<label>演示身份<Tabs items={['管理员','操作员']} now={role} set={setRole}/></label><p>管理员可维护设备、类型和耗损率。姓名将用于后续操作留痕。</p>{submit('确认切换',false)}</>
@@ -115,7 +142,7 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
         <label>设备类型<select required name="type_id" defaultValue={group(d?.group_id)?.type_id}>{s.types.map(t=><option key={t.id} value={t.id}>{t.name}</option>)}</select></label>
         {input('设备型号（选填）','model',d?.model,false)}
       </div>{input('安装位置','location',d?.location)}
-      {d?<label className="checkbox"><input type="checkbox" defaultChecked={!!d.retired} name="retired"/>已退役，停止巡检和日常录入</label>:<p>根据设备类型自动编组，每组最多 10 台。</p>}
+      {d?<p>如需报废或恢复使用，请从设备详情进入「变更状态」登记审批。</p>:<p>根据设备类型自动编组，每组最多 10 台。</p>}
       {!s.types.length&&button('新增设备类型',()=>open({type:'设备类型'}))}{submit()}
     </>
     if(title==='设备详情'&&d){
@@ -123,6 +150,7 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
       return <>
         <div className="between"><h2>{label(d.id)}</h2><Tag value={statuses[status(d)]}/></div>
         {info([['所属分组',gn(d.group_id)],['型号',d.model||'—'],['安装位置',d.location],['建档时间',dt(d.created)],['当前耗损率',d.wear==null?'未录入':num(d.wear)+'%'],['最近耗损录入',last&&dt(last.time)+' · '+last.operator],['最近逐台排查',checks[0]&&dt(checks[0].time)+' · '+checks[0].result]])}
+        <Properties c={c} d={d}/>
         {s.alerts.filter(a=>a.device_id===d!.id&&a.status!=='已处理').map(a=><button type="button" className="between alertbtn" key={a.id} onClick={()=>open({type:'告警详情',id:a.id})}><Kind kind={a.kind}/><Tag value={a.status}/><ChevronRight size={16}/></button>)}
         <div className="inline wrap">{button('操作历史',()=>go(6,'',d!.id))}{!d.retired&&button('能耗优化',()=>go(10,undefined,d!.id))}{u.role==='管理员'&&button('编辑设备',()=>open({type:'编辑设备',id:d!.id}))}{!d.retired&&button('登记维修',()=>open({type:'登记维修',id:d!.id}))}{!d.retired&&u.role==='管理员'&&button('录入耗损率',()=>open({type:'录入耗损率',id:d!.id}),true)}</div>
       </>
@@ -142,6 +170,7 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
     if(title==='分组巡检'||title==='逐台排查')return <>
       {m.id?<h2>{label(m.id)} · {gl(+gid)}</h2>:groupChoice}
       {!m.id&&<p>在用 {groupDevices(+gid).length} 台　{inspected(+gid)?'今日已提交，可补充巡检':'今日未巡检'}</p>}
+      {button('AI 问诊',()=>go(12,'',m.id||groupDevices(+gid)[0]?.id))}
       {result}{notes(flag==='异常'?'异常情况':'备注（选填）',flag==='异常')}{submit(flag==='异常'&&!m.id?'提交并逐台排查':'提交记录')}</>
     if(title==='告警详情'&&a){
       const repair=s.repairs.find(x=>x.alert_id===a!.id)
@@ -153,13 +182,17 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
         {info([['告警编号','#'+a.id],[isWeek?'统计周':'统计日',isWeek?a.day+' 至 '+shift(a.day,6):a.day],['所属分组',gl(a.group_id)],['当前值',num(a.value,4)+unit],[isWeek?'触发时动态基线':wear?'固定基线':'参照中位数',num(a.baseline,4)+unit],['触发条件',(isWeek&&a.value<a.threshold?'< ':wear?'≥ ':'> ')+num(a.threshold,4)+unit+(wear||isWeek?'':'（基线 +20%）')],
           ...(isWeek?[[a.season+'范围',num(a.lower)+' – '+num(a.upper)+' kWh'] as [string,string]]:!wear?[['参照数量',a.refs+(a.device_id?' 台':' 组')] as [string,string]]:[]),['触发时间',dt(a.time)],['操作员',a.operator],['飞书通知',a.delivery],
           ...(a.resolution?[['处理说明',a.resolution],['处理人',a.handler+' · '+dt(a.handled_at)]] as [string,string][]:[])])}
+        {button('AI 问诊',()=>go(12,String(a!.id),a!.device_id||groupDevices(a!.group_id)[0]?.id))}
+        {isWeek&&reviewState(a)&&<div className="notice">预警复核 · {reviewState(a)}　{a.reviewer&&a.reviewer+' · '+dt(a.reviewed_at)+' · '+a.review_note}</div>}
         {isWeek&&button('查看周能耗趋势',()=>go(10,a.day,a.device_id!))}
         {repair&&button('查看关联维修单 · '+repair.status,()=>open({type:'维修详情',rid:repair.id}),true)}
-        {a.status==='待处理'&&(mode==='close'?<>{notes('处理说明')}{submit('确认已处理')}</>:<div className="footer">{button('直接处理',()=>setMode('close'))}{button('关联维修',()=>open({type:'登记维修',id:a!.id,mode:'alert'}),true)}</div>)}
+        {needsReview(a)&&<><label>人工复核<Tabs items={['已确认','已忽略']} now={decision} set={decide}/></label>
+          {notes('复核意见')}<p>确认后可关联维修，忽略后关闭告警。两种操作均留痕。</p>{submit('提交复核')}</>}
+        {a.status==='待处理'&&!needsReview(a)&&(mode==='close'?<>{notes('处理说明')}{submit('确认已处理')}</>:<div className="footer">{button('直接处理',()=>setMode('close'))}{button('关联维修',()=>open({type:'登记维修',id:a!.id,mode:'alert'}),true)}</div>)}
       </>
     }
     if(title==='登记维修')return <>
-      <label>关联告警<Select all="不关联，直接指定设备" value={aid} set={v=>{selectAlert(v);devSet('0')}} list={s.alerts.filter(x=>x.status==='待处理').map(x=>[String(x.id),'#'+x.id+' '+x.kind+' · '+target(x)])}/></label>
+      <label>关联告警<Select all="不关联，直接指定设备" value={aid} set={v=>{selectAlert(v);devSet('0')}} list={s.alerts.filter(x=>x.status==='待处理'&&!needsReview(x)).map(x=>[String(x.id),'#'+x.id+' '+x.kind+' · '+target(x)])}/></label>
       {!aid&&deviceChoice}
       {notes('维修内容')}{submit('登记并等待复核')}</>
     if(title==='维修详情'&&r)return <>
@@ -171,17 +204,18 @@ export function Dialog({c,m,busy,error}:{c:Ctx,m:Modal,busy:boolean,error:string
       <div className="qrcode"><img src={qr} alt={gn(+gid)+' 巡检二维码'}/><b>{gn(+gid)}</b><p>手机扫码打开该组巡检页</p></div>
       <label>访问地址<input type="url" list="origins" value={base} onChange={e=>setBase(e.target.value)}/><datalist id="origins">{s.origins.map(v=><option key={v}>{v}</option>)}</datalist></label>
       <p>{/localhost|127\.0\.0\.1/.test(base)?'当前地址仅本机可用。手机扫码请用局域网模式启动，填写手机可访问的电脑地址。':'请确认手机与服务在同一网络且地址可访问。'}</p>
-      <div className="inline wrap"><a className="btn" href={qr} download={'group-'+gid+'.svg'}><Download size={16}/>下载</a><button className="btn" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(url);toast('巡检链接已复制')}catch{warning(url)}}}><Copy size={16}/>复制链接</button><a className="btn primary" href={'/inspect/'+gid} target="_blank" rel="noreferrer">打开巡检页<ExternalLink size={15}/></a></div>
+      <div className="inline wrap"><a className="btn" href={qr} download={'group-'+gid+'.svg'}><Download size={16}/>下载</a><button className="btn" type="button" onClick={async()=>{try{await navigator.clipboard.writeText(url);toast('巡检链接已复制')}catch{warning(url)}}}><Copy size={16}/>复制链接</button><a className="btn primary" href={standalone?url:'/inspect/'+gid} target="_blank" rel="noreferrer">打开巡检页<ExternalLink size={15}/></a></div>
     </>:<Empty text="请先添加在用设备"/>
     if(title==='操作快照'&&m.event){
       const e=m.event
       return <>{info([['操作',e.action],['操作员',e.operator],['记录时间',e.time.replace('T',' ').slice(0,19)],['说明',e.detail]])}<p>当时保存的完整记录</p><pre>{JSON.stringify(e.snapshot,null,2)}</pre></>
     }
     if(title==='使用帮助')return <>
-      <h3>01　建档与巡检</h3><p>在设备台账维护类型与设备。使用「巡检二维码」打开对应分组，记录整组结果。发现异常后逐台排查，并填写真实操作员姓名。</p>
+      <h3>01　建档与巡检</h3><p>在设备台账维护类型与设备。使用「巡检二维码」打开对应分组，记录整组结果。发现异常后逐台排查，请填写演示用名。</p>
       <h3>02　录入与比较</h3><p>在总览选择「数据录入」。管理员逐台填写耗损率，达到 70% 即告警。日用电仅与同类型、同日的其他设备或组比较，至少要有 3 台或 2 组参照。</p>
-      <h3>03　能耗优化</h3><p>选设备后设置冬夏季周用电范围，每周填一次合计值。上下限均算正常，越界后在告警中心处理。</p>
-      <h3>04　处理与追溯</h3><p>在告警详情中登记维修，再到维修管理复核。历史查询可按日期、设备、分组、人员和告警类型筛选与导出。</p>
+      <h3>03　能耗优化</h3><p>选设备后设置冬夏季周用电范围，每周填一次合计值。上下限均算正常，低于下限标记异常，高于上限须人工复核。</p>
+      <h3>04　问诊与评估</h3><p>在「AI 问诊」描述排污泵异响并回答追问，回写健康档案。仅运行设备可在「健康档案」试算和保存评分。公开演示请使用模拟数据。</p>
+      <h3>05　处理与追溯</h3><p>在告警详情中登记维修，再到维修管理复核。历史查询可按日期、设备、分组、人员和告警类型筛选与导出。</p>
       {button('查看系统设置',()=>go(8),true)}</>
   }
   return <div className="overlay" onMouseDown={e=>{if(e.target===e.currentTarget&&!busy)open(null)}}>

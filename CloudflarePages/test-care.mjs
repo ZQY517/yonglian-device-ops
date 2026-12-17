@@ -1,0 +1,73 @@
+// Run with Node.js 22.12+ after npm ci.
+import assert from 'node:assert/strict'
+import {build} from 'esbuild'
+import {mutate} from './engine.js'
+import {query} from './read.js'
+import {rangeFor} from './src/weekly-model.js'
+const bundle=await build({stdin:{contents:"export * from './src/model.ts';export * from './src/diagnosis.ts'",resolveDir:process.cwd()},platform:'node',bundle:true,format:'esm',write:false})
+const {sampleInputs,score,config,diagnose,redFlags}=await import('data:text/javascript;base64,'+Buffer.from(bundle.outputFiles[0].contents).toString('base64'))
+for(const weights of Object.values(config.templates))assert.equal(weights.reduce((n,v)=>n+v,0),100)
+const template=Object.keys(config.templates)[0]
+const base=score(sampleInputs,template,redFlags[0])
+assert.equal(base.score,78.2)
+assert.equal(base.grade,'关注')
+assert.equal(score(sampleInputs,template,redFlags[1]).score,49)
+const inputs=sampleInputs.slice()
+inputs.splice(7,8,58,1.6,65,4,0,3200,0,0)
+inputs[26]=0
+assert.equal(score(inputs,template,redFlags[0]).grade,'健康')
+for(const [i,v] of [[0,80],[1,50],[2,60000],[6,1],[16,60],[26,50]]){
+  const x=sampleInputs.slice()
+  x[i]=v
+  assert.ok(score(x,template,redFlags[0]).score<base.score)
+}
+const report=diagnose('排污泵',['排污泵异响','间歇刮擦或撞击','流量下降'])
+assert.equal(report.category,'给排水类')
+assert.deepEqual(report.causes.slice(0,3).map(r=>r[1]),[.38,.27,.20])
+assert.ok(report.report.indexOf('断电挂牌上锁')<report.report.indexOf('吊泵检查'))
+assert.ok(report.safe.includes('硫化氢')&&report.safe.includes('甲烷'))
+const db={types:[],groups:[],devices:[],history:[],eventOffset:0,alerts:[],week_rules:[],weekly:[],repairs:[],inspections:[],power:[],wear:[]}
+const post=(path,x)=>mutate(db,path,{operator:'测试',role:'管理员',...x},'2026-12-17T16:30:00+08:00')
+post('types',{name:'排污泵'})
+for(let i=1;i<=4;i++)post('devices',{type_id:1,code:'P'+i,name:'排污泵'+i,location:'泵房'})
+const rules={device_id:1,device_ids:[1,2,2],winter_from:11,summer_from:5,winter_min:170,winter_max:230,summer_min:220,summer_max:280,transition_months:[4],transition_min:140,transition_max:160}
+post('week_rules',rules)
+assert.equal(db.week_rules.length,2)
+assert.equal(rangeFor(db.week_rules[0],'2026-04-06').season,'过渡季')
+assert.equal(rangeFor(db.week_rules[0],'2026-05-04').lower,220)
+const weekly=value=>post('weekly',{device_id:1,day:'2026-12-17',value})
+assert.equal(weekly(169).status,'偏低')
+assert.equal(weekly(170).status,'正常')
+assert.equal(weekly(230).status,'正常')
+assert.equal(db.alerts.length,0)
+assert.equal(weekly(230.01).status,'偏高')
+assert.equal(db.alerts[0].review_status,'待复核')
+assert.throws(()=>post('close',{id:1,note:'skip'}))
+const review={id:1,rule_id:1,value:230.01,decision:'已忽略',note:'已核实'}
+post('week_review',review)
+assert.throws(()=>post('week_review',review))
+assert.equal(db.alerts[0].status,'已处理')
+weekly(200)
+weekly(260)
+post('week_review',{...review,id:2,value:260,decision:'已确认'})
+post('repairs',{alert_id:2,note:'核对'})
+post('review',{id:1,passed:true,note:'试运行通过'})
+assert.equal(db.alerts[1].status,'已处理')
+const submit=(event,payload)=>post('care',{device_id:1,event,payload,detail:event})
+const device=()=>JSON.parse(query(db,'export',new URLSearchParams('table=devices'),'')).devices[0]
+for(const state of ['备用','故障停用','停机','报废/封存','运行']){
+ submit('运行状态',{state,reason:'核实',approval:'A1',approved:true})
+ assert.equal(device().operating_state,state)
+ if(state!=='运行')assert.throws(()=>submit('健康评估',{...base,memo:''}))
+}
+submit('健康评估',{...score(sampleInputs,template,redFlags[1]),memo:''})
+assert.equal(db.care.filter(a=>a.event==='站内通知').length,2)
+const v=sampleInputs.slice()
+v[0]=95;v[1]=35;v[4]=10
+submit('健康评估',{...score(v,template,redFlags[0]),memo:''})
+assert.equal(device().operating_state,'维修中')
+assert.equal(db.repairs.at(-1).due,'2026-12-24')
+post('review',{id:2,note:'通过',passed:true})
+assert.equal(device().health_grade,'预警')
+assert.ok(query(db,'export',new URLSearchParams('fmt=csv'),'').includes('地库公共照明'))
+console.log('Passed: five dimensions, red flags, diagnosis, weekly boundaries, reviews, all six states, actions, exports')

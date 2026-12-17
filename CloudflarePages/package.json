@@ -6,6 +6,7 @@
   "scripts": {
     "build": "tsc --noEmit && vite build && esbuild worker.js --bundle --format=esm --platform=browser --minify --outfile=dist/_worker.js",
     "seed:local": "wrangler d1 execute DB --local --persist-to ../.d1 --file=bootstrap.sql",
+    "build:static": "tsc --noEmit && vite build --mode standalone --base ./ --outDir site && node static-build.mjs",
     "preview": "wrangler pages dev dist --persist-to ../.d1",
     "publish:pages": "wrangler pages deploy dist --branch main"
   },

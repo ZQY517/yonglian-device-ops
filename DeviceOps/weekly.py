@@ -2,6 +2,7 @@
 from datetime import date, timedelta
 from statistics import median
 import store as s
+import json
 
 KIND = '周能耗预警'
 DDL = """
@@ -44,6 +45,13 @@ def rule(db,did,limits,op,t,notify=None):
             raise ValueError('请检查月份和上下限')
     if limits['winter_from']==limits['summer_from']:
         raise ValueError('冬夏起始月份须不同')
+    months=limits.get('transition_months',[])
+    if months:
+        lo,hi=limits.get('transition_min'),limits.get('transition_max')
+        if lo is None or hi is None or lo>=hi:raise ValueError("请检查过渡季范围")
+        energy(lo)
+        energy(hi)
+    limits["transition_months"]=json.dumps(months)
     start=monday(date.fromisoformat(t[:10]))
     key=s.add(db,'week_rules',device_id=did,group_id=d['group_id'],day=start.isoformat(),operator=op,time=t,**limits)
     desc='冬季 {winter_min:g}–{winter_max:g}，夏季 {summer_min:g}–{summer_max:g} kWh/周'.format(**limits)
@@ -67,6 +75,8 @@ def record(db,did,day,value,op,t,notify=None,recheck=False):
     is_winter=(start.month-selected['winter_from'])%12 < (selected['summer_from']-selected['winter_from'])%12
     season='冬季' if is_winter else '夏季'
     prefix='winter' if is_winter else 'summer'
+    if start.month in json.loads(selected.get("transition_months") or "[]"):
+        season,prefix="过渡季","transition"
     lower,upper=selected[prefix+'_min'],selected[prefix+'_max']
     samples=s.rows(db,"""SELECT value FROM weekly WHERE id IN (
       SELECT MAX(id) FROM weekly WHERE device_id=? AND day>=? AND day<? GROUP BY day)
@@ -80,7 +90,7 @@ def record(db,did,day,value,op,t,notify=None,recheck=False):
               status=status,baseline=base,refs=refs,**limits)
     action='按新基准复算' if recheck else '修正周能耗' if prev else '录入周能耗'
     s.log(db,'weekly',key,action,f"{day} 至 {start+timedelta(days=6)} · {value:g} kWh · {season} · {status}",op,t)
-    s.evaluate(db,KIND,did,d['group_id'],day,value,base,lower if value<lower else upper,refs,status!='正常',op,t,notify,limits)
+    s.evaluate(db,KIND,did,d['group_id'],day,value,base,upper,refs,status=='偏高',op,t,notify,limits)
     return s.get(db,'weekly',key)
 
 def sample(db):

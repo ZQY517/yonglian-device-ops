@@ -4,13 +4,14 @@ export type Device={id:number,group_id:number,code:string,name:string,model:stri
 export type Named={id:number,name:string}
 export type Group=Named&{type_id:number}
 export type RecordBase={id:number,operator:string,time:string,device_id:number|null,group_id:number}
-export type Alert=RecordBase&{kind:string,lower?:number,upper?:number,season?:string,day:string,value:number,baseline:number,threshold:number,refs:number,status:string,is_above:number,resolution:string,handler:string,handled_at:string,delivery:string}
-export type Repair=RecordBase&{alert_id:number|null,note:string,status:string,review:string,reviewer:string,reviewed_at:string}
+export type Alert=RecordBase&{rule_id?:number,review_status?:string,reviewer?:string,review_note?:string,reviewed_at?:string,kind:string,lower?:number,upper?:number,season?:string,day:string,value:number,baseline:number,threshold:number,refs:number,status:string,is_above:number,resolution:string,handler:string,handled_at:string,delivery:string}
+export type Repair=RecordBase&{due?:string,alert_id:number|null,note:string,status:string,review:string,reviewer:string,reviewed_at:string}
 export type Check=RecordBase&{result:string,note:string}
 export type Reading=RecordBase&{day:string,value:number}
 export type Analysis={type_id:number,device_id:number|null,group_id:number,size:number,refs:number,value:number,baseline:number|null,threshold:number|null,status:string}
 export type EventRow=RecordBase&{action:string,detail:string,category:string,snapshot:Record<string,unknown>,kind:string,day:string,record_id:number}
 export type State={
+  care:import('./model').RecordItem[],
   weekly:Weekly[],week_rules:WeekRule[],
   day:string,today:string,time:string,feishu:boolean,origins:string[],
   types:Named[],groups:Group[],devices:Device[],alerts:Alert[],repairs:Repair[],inspections:Check[],
@@ -21,9 +22,9 @@ export const num=(v:number|null|undefined,p=2)=>v==null?'—':v.toLocaleString('
 export const dt=(s?:string)=>s?s.slice(0,16).replace('T',' '):'—'
 export const rate=(n:number,t:number)=>t?num(100*n/t,1)+'%':'—'
 export const kinds=['耗损告警','设备功耗','分组功耗','周能耗预警']
-export const statuses=['正常运行','待排查','维修中','已退役']
+export const statuses=['无待办','待排查','维修中','已退役']
 export const colors=['#4666f6','#ffac36','#19c2a0','#dce3f0']
-export const pages=['运维总览','设备台账','巡检管理','功耗分析','告警中心','维修管理','历史查询','数据导出','系统设置','分组巡检','能耗优化']
+export const pages=['运维总览','设备台账','巡检管理','功耗分析','告警中心','维修管理','历史查询','数据导出','系统设置','分组巡检','能耗优化','健康档案','AI 问诊','节能知识库']
 export type Route={page:number,filter?:string,id?:number}
 export type Modal={type:string,id?:number,gid?:number,rid?:number,event?:EventRow,mode?:string}
 export type Ctx={s:State,u:User,open:(m:Modal|null)=>void,go:(page:number,filter?:string,id?:number)=>void,save:(api:string,body:object,msg?:string)=>Promise<boolean>,changeUser:(u:User)=>void,refresh:(day?:string)=>Promise<void>,toast:(msg:string)=>void}
@@ -43,8 +44,4 @@ export function look(s:State){
   const target=(r:{device_id:number|null,group_id:number})=>r.device_id?label(r.device_id):gn(r.group_id)
   return {dev,group,type,gl,gn,groupDevices,groups,inspected,status,unresolved,label,target}
 }
-export async function api<T>(url:string,body?:object):Promise<T>{
-  const res=await fetch('/api/'+url,body?{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}:{cache:'no-store'})
-  if(!res.ok){const err=await res.json().catch(()=>({}));throw Error(typeof err.detail==='string'?err.detail:'请检查填写内容和数值范围')}
-  return res.json()
-}
+export {service as api} from './service'

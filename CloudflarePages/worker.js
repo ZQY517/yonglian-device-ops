@@ -21,7 +21,7 @@ async function load(DB,history,write) {
     DB.prepare("SELECT id,event_count FROM revisions ORDER BY id DESC LIMIT 1"),
     DB.prepare("SELECT collection,chunk,payload FROM records"+filter+" ORDER BY collection,chunk")
   ])
-  const model={history:[],weekly:[],week_rules:[]},before=new Map()
+  const model={history:[],care:[],weekly:[],week_rules:[]},before=new Map()
   for(const row of documents.results){
     const {collection,chunk,payload}=row
     if(!model[collection])model[collection]=[]
@@ -56,7 +56,7 @@ async function api(request,env,url){
     if(/^qr\/[1-9]\d{0,6}$/.test(path))return qrcode(url.origin+"/inspect/"+path.slice(3))
     if(!["state","history","export"].includes(path))return error("未找到接口",404)
     const table=params.get("table")||"all"
-    if(!["all","history","devices","types","groups","power","wear","weekly","week_rules","inspections","alerts","repairs"].includes(table))return error("无效数据类型")
+    if(!["all","care","cases","history","devices","types","groups","power","wear","weekly","week_rules","inspections","alerts","repairs"].includes(table))return error("无效数据类型")
     const {model}=await load(env.DB,path==='history'||(path==='export'&&["history","all"].includes(table)),false)
     const result=query(model,path,params,url.origin)
     if(path!=="export")return reply(result)
@@ -65,7 +65,7 @@ async function api(request,env,url){
       "Content-Type":(csv?"text/csv":"application/json")+"; charset=utf-8",
       "Content-Disposition":"attachment; filename=yonglian-"+table+"-"+now().slice(0,10)+(csv?".csv":".json")}})
   }
-  if(request.method!=="POST"||!["types","devices","power","wear","weekly","week_rules","inspections","repairs","review","close"].includes(path))return error("不支持的操作",405)
+  if(request.method!=="POST"||!["care","week_review","types","devices","power","wear","weekly","week_rules","inspections","repairs","review","close"].includes(path))return error("不支持的操作",405)
   if(request.headers.get("Origin")!==url.origin||request.headers.get("Content-Type")?.split(";")[0]!=="application/json")return error("请从本站提交",403)
   if(Number(request.headers.get("Content-Length")??"100000")>16384)return error("内容过长",413)
   const input=await request.json().catch(()=>null)

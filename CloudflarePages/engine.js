@@ -3,7 +3,7 @@ export const now = () => new Date(Date.now()+28800000).toISOString().slice(0,19)
 const dateOf=t=>t.slice(0,10)
 const dateMinus=(day,n)=>new Date(Date.parse(day)-n*86400000).toISOString().slice(0,10)
 const sorted=a=>a.slice().sort((a,b)=>b.time.localeCompare(a.time)||b.id-a.id)
-const categories={devices:"设备",groups:"分组",types:"设备类型",wear:"耗损",power:"功耗",weekly:"周能耗",week_rules:"能耗基准",alerts:"告警",repairs:"维修",inspections:"巡检"}
+const categories={care:"健康与诊断",devices:"设备",groups:"分组",types:"设备类型",wear:"耗损",power:"功耗",weekly:"周能耗",week_rules:"能耗基准",alerts:"告警",repairs:"维修",inspections:"巡检"}
 const check=(ok,msg="请检查录入内容")=>{if(!ok)throw new Error(msg)}
 const get=(db,table,id)=>{const row=db[table].find(r=>r.id===id);check(row,"找不到记录，请刷新");return row}
 const short=(s,max=80,optional=false)=>{check(typeof s==='string'&&(s.trim()||optional)&&s.length<=max);return s.trim()}
@@ -42,7 +42,7 @@ export function mutate(db,action,x,time){
     if(device_id){const d=get(db,"devices",device_id);Object.assign(snapshot,{device_name:d.name,device_code:d.code})}
     if(group_id){const g=get(db,"groups",group_id);Object.assign(snapshot,{group_name:g.name,type_name:get(db,"types",g.type_id).name})}
     const kind=r.kind||(r.alert_id?get(db,"alerts",r.alert_id).kind:null)
-    db.history.push({id:db.eventOffset+db.history.length+1,operator,time,action,detail,category:categories[table],record_id:r.id,kind,day:['power','weekly'].includes(table)?r.day:today,device_id,group_id,snapshot})
+    db.history.push({id:db.eventOffset+db.history.length+1,operator,time,action,detail,category:table==="care"?r.event:categories[table],record_id:r.id,kind,day:['power','weekly'].includes(table)?r.day:today,device_id,group_id,snapshot})
   }
   function add(k,data,action,detail){
     const row={id:db[k].length+1,...data}
@@ -61,15 +61,19 @@ export function mutate(db,action,x,time){
     if(a){
       if(r.status!=="异常"){
         a.is_above=0
-        if(a.status==="待处理")handle(a,"已处理","读数已恢复，自动关闭")
+        if(a.status==="待处理"){
+          if(weekly&&a.review_status!=="已确认")a.review_status="已解除"
+          handle(a,"已处理","读数已恢复，自动关闭")
+        }
         else log("alerts",a,"解除异常","已恢复正常")
       }else if(Object.keys(details).some(k=>a[k]!==details[k])){
+        if(weekly&&a.status==="待处理")Object.assign(a,{review_status:"待复核",reviewer:null,review_note:null,reviewed_at:null})
         Object.assign(a,details);log("alerts",a,"更新读数",kind+' · '+value)
       }
     }else if(r.status==="异常"){
       const desc = weekly ? day+" 当周 "+value+" kWh，"+r.season+"范围 "+r.lower+"–"+r.upper+" kWh，"+judgment(value,r) :
         wear?"耗损率 "+value+"%，请安排维修或评估退役":kind+" "+value+" kWh，超出比较基线 20%"
-      add("alerts",{...details,device_id,group_id,kind,day,is_above:1,operator,time,delivery:"未配置",status:"待处理",resolution:"",handler:null,handled_at:null},"触发告警",desc)
+      add("alerts",{...details,...(weekly?{review_status:"待复核"}:{}),device_id,group_id,kind,day,is_above:1,operator,time,delivery:"未配置",status:"待处理",resolution:"",handler:null,handled_at:null},"触发告警",desc)
     }
   }
   const standard={operator,time}
@@ -82,17 +86,91 @@ export function mutate(db,action,x,time){
     const action=settingChange?"按新基准复算":readings.has(day)?"修正周能耗":"录入周能耗"
     const row=add("weekly",{device_id:d.id,group_id:d.group_id,day,value,...limits,status,...standard},
        action,day+" 至 "+shift(day,6)+" · "+value+" kWh · "+limits.season+" · "+status)
-    evaluate({...row,threshold:value<limits.lower?limits.lower:limits.upper,status:status==="正常"?"正常":"异常"},"周能耗预警",day)
+    evaluate({...row,threshold:limits.upper,status:status==="偏高"?"异常":"正常"},"周能耗预警",day)
     return row
   }
+  db.care ||= []
+  const append=(event,d,detail,payload={})=>add("care",{event,device_id:d?.id??null,group_id:d?.group_id??null,detail,payload,...standard},event,detail)
+  const state=(d,name,reason)=>append("运行状态",d,name+" · "+reason,{state:name,reason})
+  const pending=id=>db.repairs.some(r=>r.device_id===id&&r.status!=="已完成")
+  const operating=d=>d.retired?"报废/封存":pending(d.id)?"维修中":d.fault?"故障停用":
+    [...db.care].reverse().find(r=>r.device_id===d.id&&r.event==="运行状态")?.payload.state||"运行"
+  const unreviewed=a=>a.kind==="周能耗预警"&&a.status==="待处理"&&(!a.review_status||a.review_status==="待复核")
   switch(action){
+    case "week_review":{
+      const a=get(db,"alerts",x.id)
+      check(unreviewed(a),"该预警已复核或已解除")
+      check(["已确认","已忽略"].includes(x.decision))
+      check(x.value===a.value&&x.rule_id===a.rule_id,"读数或基准已变更，请刷新后再复核")
+      Object.assign(a,{review_status:x.decision,reviewer:operator,reviewed_at:time,review_note:note()})
+      if(x.decision==="已忽略")Object.assign(a,{status:"已处理",resolution:note(),handler:operator,handled_at:time})
+      log("alerts",a,"预警复核 · "+x.decision,note())
+      break
+    }
+    case "care":{
+      const {event,payload:p}=x
+      check(p&&typeof p==="object"&&!Array.isArray(p)&&JSON.stringify(p).length<=8500)
+      const detail=short(x.detail,500)
+      if(event==="自有经验"){
+        admin()
+        append(event,null,detail,{type:short(p.type),feature:short(p.feature),direction:short(p.direction),advice:short(p.advice,500),source:"自有经验"})
+        break
+      }
+      const d=get(db,"devices",x.device_id)
+      if(event==="运行状态"){
+        const name=p.state,reason=short(p.reason,300)
+        check(["运行","备用","停机","维修中","故障停用","报废/封存"].includes(name))
+        check(!pending(d.id),"请先复核未闭环维修工单")
+        if(d.retired||name==="报废/封存"){admin();check(p.approved===true&&short(p.approval),"请登记审批结果")}
+        d.retired=Number(name==="报废/封存")
+        d.fault=Number(name==="故障停用")
+        if(name==="维修中"){
+          add("repairs",{device_id:d.id,group_id:d.group_id,alert_id:null,status:"待复核",note:reason,...standard},"登记维修",reason)
+        }
+        append(event,d,detail,{...p,reason})
+      }else if(event==="健康评估"){
+        check(operating(d)==="运行","仅运行设备可评分")
+        check(Number.isFinite(p.score)&&p.score>=0&&p.score<=100&&Array.isArray(p.dimensions)&&p.dimensions.length===5)
+        check(["健康","关注","预警","高危"].includes(p.grade)&&typeof p.action==="string"&&typeof p.memo==="string")
+        check(Array.isArray(p.values)&&p.values.length===28&&p.values.every(v=>Number.isFinite(v)&&v>=0))
+        check(typeof p.template==="string"&&typeof p.red==="string"&&p.dimensions.every(n=>Number.isFinite(n)&&n>=0&&n<=100.001))
+        const assessment=append(event,d,detail,p)
+        if(p.grade==="预警"){
+          const due=shift(today,7),msg="健康预警 · "+p.score+" 分，请于 "+due+" 前完成检修及试运行"
+          const r=add("repairs",{device_id:d.id,group_id:d.group_id,alert_id:null,status:"待检修",note:msg,due,...standard},"自动生成检修工单",msg)
+          state(d,"维修中","健康预警工单 WX-"+r.id)
+          append("健康联动",d,msg,{assessment_id:assessment.id,repair_id:r.id,due})
+        }else if(p.grade==="高危"){
+          for(const recipient of ["责任人","主管"])append("站内通知",d,recipient+" · "+detail,{assessment_id:assessment.id,recipient,channel:"站内模拟"})
+          if(!db.care.some(r=>r.device_id===d.id&&r.event==="大修报废评估"&&!db.care.some(q=>q.event==="评估结论"&&q.payload.task_id===r.id)))
+            append("大修报废评估",d,"待专业人员评估停用、大修或报废",{assessment_id:assessment.id})
+        }
+      }else if(["问诊归档","引用建议","评估结论"].includes(event)){
+        if(event==="评估结论"){
+          const task=get(db,"care",p.task_id)
+          check(task.device_id===d.id&&task.event==="大修报废评估"&&!db.care.some(q=>q.event===event&&q.payload.task_id===task.id))
+        }
+        append(event,d,detail,p)
+      }else throw Error("未知档案类型")
+      break
+    }
     case "week_rules":{
+      if(Array.isArray(x.device_ids)){
+        const ids=[...new Set(x.device_ids)]
+        check(ids.length>=1&&ids.length<=100)
+        for(const id of ids)mutate(db,action,{...x,device_id:id,device_ids:undefined},time)
+        break
+      }
       admin()
       const d=active(x.device_id),day=monday(today)
       const {winter_from,summer_from,winter_min,winter_max,summer_min,summer_max}=x
       check([winter_from,summer_from].every(m=>Number.isInteger(m)&&m>=1&&m<=12)&&winter_from!==summer_from,"两个季节的起始月份须不同")
       check([winter_min,winter_max,summer_min,summer_max].every(energy)&&winter_max>winter_min&&summer_max>summer_min,"上下限须为非负数，且上限应大于下限")
-      add("week_rules",{device_id:d.id,group_id:d.group_id,day,winter_from,summer_from,winter_min,winter_max,summer_min,summer_max,...standard},
+      const transition_months=x.transition_months||[]
+      check(Array.isArray(transition_months)&&transition_months.length<=10&&transition_months.every(m=>Number.isInteger(m)&&m>=1&&m<=12))
+      const transition=transition_months.length?{transition_months,transition_min:x.transition_min,transition_max:x.transition_max}:{}
+      if(transition_months.length)check(energy(x.transition_min)&&energy(x.transition_max)&&x.transition_max>x.transition_min,"请检查过渡季范围")
+      add("week_rules",{...transition,device_id:d.id,group_id:d.group_id,day,winter_from,summer_from,winter_min,winter_max,summer_min,summer_max,...standard},
         "设置能耗基准","冬季 "+winter_min+"–"+winter_max+"，夏季 "+summer_min+"–"+summer_max+" kWh/周")
       const current=latestWeeks(db,d.id).get(day)
       if(current)saveWeek(d,day,current.value,true)
@@ -121,7 +199,8 @@ export function mutate(db,action,x,time){
         if(!g){const name=String(db.groups.length+1).padStart(2,"0")+" 组";g=add("groups",{name,type_id:t.id},"创建分组",name)}
       }
       info.group_id=g.id
-      if(d){Object.assign(d,info);log("devices",d,"修改设备",info.name)}
+      check(d||!info.retired,"新增设备请先建档，再登记审批")
+      if(d){check(info.retired===d.retired,"请通过运行状态登记报废或恢复审批");Object.assign(d,info);log("devices",d,"修改设备",info.name)}
       else add("devices",{...info,created:time,fault:0,wear:null},"新增设备",info.name)
       break
     }
@@ -148,15 +227,17 @@ export function mutate(db,action,x,time){
     case "inspections":{
       const g=get(db,"groups",x.group_id),device_id=x.device_id??null
       check(["正常","异常"].includes(x.result));const text=note(x.result==="正常")
-      if(device_id){const d=active(device_id);check(d.group_id===g.id);d.fault=Number(x.result==="异常")}
+      if(device_id){const d=active(device_id);check(d.group_id===g.id);const was=d.fault;d.fault=Number(x.result==="异常")
+        if(!pending(d.id)&&(d.fault||was))state(d,d.fault?"故障停用":"运行","逐台排查 · "+x.result)}
       add("inspections",{device_id,group_id:g.id,result:x.result,note:text,...standard},device_id?"逐台排查":"分组巡检",x.result+' '+text)
       break
     }
     case "repairs":{
       const a=x.alert_id?get(db,"alerts",x.alert_id):null
-      check(!a||a.status==="待处理","告警已处理，请刷新")
+      check(!a||a.status==="待处理"&&!unreviewed(a),"告警已处理，请刷新")
       const d=a||active(x.device_id)
       const rec=add("repairs",{alert_id:a?.id||null,device_id:a?a.device_id:d.id,group_id:d.group_id,note:note(),status:"待复核",reviewer:null,reviewed_at:null,review:null,...standard},"登记维修",note())
+      if(rec.device_id)state(get(db,"devices",rec.device_id),"维修中","维修单 WX-"+rec.id)
       if(a)handle(a,"处理中","关联维修单 WX-"+String(rec.id).padStart(3,"0"))
       break
     }
@@ -165,11 +246,14 @@ export function mutate(db,action,x,time){
       Object.assign(r,{status:x.passed?"已完成":"待返修",review:note(),reviewer:operator,reviewed_at:time})
       log("repairs",r,x.passed?"复核通过":"复核未通过",note())
       if(x.passed&&r.alert_id)handle(get(db,"alerts",r.alert_id),"已处理",note())
-      if(x.passed&&r.device_id)get(db,"devices",r.device_id).fault=0
+      if(x.passed&&r.device_id&&!pending(r.device_id)){
+        const d=get(db,"devices",r.device_id);d.fault=0
+        state(d,"运行","维修复核通过 · "+note())
+      }
       break
     }
     case "close":{
-      const a=get(db,"alerts",x.id);check(a.status==="待处理")
+      const a=get(db,"alerts",x.id);check(a.status==="待处理"&&!unreviewed(a),"请先复核周能耗预警")
       handle(a,"已处理",note());break
     }
     default: throw Error("无效操作")

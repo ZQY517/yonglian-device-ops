@@ -1,6 +1,8 @@
 import {useState,useEffect, type ReactNode} from 'react'
 import {QrCode,Search,ChevronRight,ClipboardCheck,Download,ChevronLeft,ArrowLeft,FileJson,FileSpreadsheet,UserRound,Send,Database,ScanLine,Building2, Zap} from 'lucide-react'
 import {type Ctx,type Route,type EventRow,look,api,statuses,kinds,num,dt} from './data'
+import {states,operating,currentAssessment,careEvents,reviewState} from './model'
+import {exportClick,standalone} from './service'
 import {AlertTable,Tag,Empty} from './Dashboard'
 
 export function Select({list,value,set,all}:{list:string[][]|string[],value:string,set:(v:string)=>void,all?:string}){
@@ -18,12 +20,12 @@ export function Tabs({items,now,set}:{items:string[],now:string,set:(v:string)=>
 }
 export function Page({c,route}:{c:Ctx,route:Route}){
   const {s,u,open,go,refresh}=c,{group,type,gl,gn,label,groups,groupDevices,inspected,status,target}=look(s)
-  const [q,search]=useState(''),[st,filter]=useState(route.filter||''),[gid,groupSet]=useState(''),[tid,typeSet]=useState(''),[kind,kindSet]=useState(''),[view,setView]=useState('设备级')
+  const [q,search]=useState(''),[st,filter]=useState(route.filter||''),[gid,groupSet]=useState(''),[running,setRunning]=useState(''),[tid,typeSet]=useState(''),[kind,kindSet]=useState(''),[view,setView]=useState('设备级')
   const groupList=<Select all="全部分组" list={s.groups.filter(g=>route.page!==1||!tid||g.type_id===Number(tid)).map(g=>[String(g.id),gn(g.id)])} value={gid} set={groupSet}/>
   const typeList=<Select all="全部类型" list={s.types.map(t=>[String(t.id),t.name])} value={tid} set={typeSet}/>
   const match=(id:number|null,g:number)=>(!gid||Number(gid)===g)&&(!tid||Number(tid)===group(g)?.type_id)&&(!q||label(id).toLowerCase().includes(q.trim().toLowerCase()))
   if(route.page===1){
-    const devices=s.devices.filter(d=>match(d.id,d.group_id)&&(!st||statuses[status(d)]===st))
+    const devices=s.devices.filter(d=>match(d.id,d.group_id)&&(!running||running===operating(s,d))&&(!st||statuses[status(d)]===st))
     const counts=new Map<number,number>()
     for(const d of s.devices){
       const key=group(d.group_id)?.type_id
@@ -37,10 +39,12 @@ export function Page({c,route}:{c:Ctx,route:Route}){
             {t.name}<span>{t.id?(counts.get(t.id)||0):s.devices.length}</span>
           </button>)}
       </div>
-      <div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部状态" list={statuses} value={st} set={filter}/><small>共 {devices.length} 台</small></div>
-      <Table cols={['设备名称 / 编号','设备类型','分组','安装位置','耗损率','设备状态','操作']}>{devices.map(d=><tr key={d.id} onClick={()=>open({type:'设备详情',id:d.id})}>
+      <div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="运行状态" list={states} value={running} set={setRunning}/><Select all="全部状态" list={statuses} value={st} set={filter}/><small>共 {devices.length} 台</small></div>
+      <Table cols={['设备名称 / 编号','设备类型','分组','安装位置','耗损率','运行状态','健康评估','处置状态','操作']}>{devices.map(d=><tr key={d.id} onClick={()=>open({type:'设备详情',id:d.id})}>
         <td><b>{d.name}</b><small>{d.code}</small></td><td>{type(group(d.group_id)?.type_id)}</td><td>{gl(d.group_id)}</td><td>{d.location}</td>
         <td>{d.wear==null?'未录入':<span className={d.wear>=70?'danger':''}>{num(d.wear)}%</span>}</td>
+        <td><button onClick={e=>{e.stopPropagation();open({type:'变更运行状态',id:d.id})}}><Tag value={operating(s,d)}/></button></td>
+        <td><button className="link" onClick={e=>{e.stopPropagation();go(11,'',d.id)}}>{currentAssessment(s,d)?.payload.score!=null?currentAssessment(s,d)!.payload.score+' 分 · '+currentAssessment(s,d)!.payload.grade:operating(s,d)==='运行'?'待评估':'查看档案'}</button></td>
         <td><Tag value={statuses[status(d)]}/></td><td><div className="inline"><button className="link">详情</button>{u.role==='管理员'&&!d.retired&&<button className="link" onClick={e=>{e.stopPropagation();open({type:'录入耗损率',id:d.id})}}>录入耗损</button>}</div></td>
       </tr>)}</Table></section>
   }
@@ -50,7 +54,7 @@ export function Page({c,route}:{c:Ctx,route:Route}){
       const r=inspected(g.id)
       return <section key={g.id} className="panel gcard"><div className="panelhead"><h2>{gn(g.id)}</h2><Tag value={!r?'未巡检':r.result==='异常'?'异常':'已巡检'}/></div>
         <p>在用设备 {groupDevices(g.id).length} 台　{r?dt(r.time)+' · '+r.operator:'今日尚未提交'}</p>
-        <div className="actions"><button className="btn" onClick={()=>open({type:'巡检二维码',gid:g.id})}><QrCode size={16}/>二维码</button><button className="btn soft" onClick={()=>go(9,'',g.id)}>进入巡检 <ChevronRight size={15}/></button></div></section>
+        <div className="actions"><button className="link" onClick={()=>go(12,'',groupDevices(g.id)[0]?.id)}>AI 问诊</button><button className="btn" onClick={()=>open({type:'巡检二维码',gid:g.id})}><QrCode size={16}/>二维码</button><button className="btn soft" onClick={()=>go(9,'',g.id)}>进入巡检 <ChevronRight size={15}/></button></div></section>
     })}</div>
     <section className="panel"><div className="panelhead"><h2>近期巡检</h2><button className="link" onClick={()=>go(6,'巡检')}>查看全部</button></div>
       <Table cols={['时间','分组','巡检对象','结果','备注','操作员']}>{s.inspections.slice(0,10).map(a=><tr key={a.id}><td>{dt(a.time)}</td><td>{gl(a.group_id)}</td><td>{a.device_id?label(a.device_id):'整组'}</td><td><Tag value={a.result}/></td><td className="wrap">{a.note||'—'}</td><td>{a.operator}</td></tr>)}</Table>
@@ -72,10 +76,10 @@ export function Page({c,route}:{c:Ctx,route:Route}){
     </>
   }
   if(route.page===4){
-    const items=s.alerts.filter(a=>match(a.device_id,a.group_id)&&(!kind||kind===a.kind)&&(!st||(st==='未结'?a.status!=='已处理':a.status===st)))
-    return <section className="panel"><div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部告警类型" list={kinds} value={kind} set={kindSet}/><Select all="全部状态" list={['未结','待处理','处理中','已处理']} value={st} set={filter}/><small>共 {items.length} 条</small></div><AlertTable c={c} items={items}/></section>
+    const items=s.alerts.filter(a=>match(a.device_id,a.group_id)&&(!kind||kind===a.kind)&&(!st||(st==='未结'?a.status!=='已处理':a.status===st||reviewState(a)===st)))
+    return <section className="panel"><div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部告警类型" list={kinds} value={kind} set={kindSet}/><Select all="全部状态" list={['未结','待复核','已确认','已忽略','待处理','处理中','已处理']} value={st} set={filter}/><small>共 {items.length} 条</small></div><AlertTable c={c} items={items}/></section>
   }
-  if(route.page===5)return <section className="panel"><div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部状态" list={['待复核','待返修','已完成']} value={st} set={filter}/></div>
+  if(route.page===5)return <section className="panel"><div className="toolbar"><Query q={q} set={search}/>{groupList}<Select all="全部状态" list={['待检修','待复核','待返修','已完成']} value={st} set={filter}/></div>
     <Table cols={['维修单','设备 / 分组','维修内容','关联告警','登记时间 / 人员','状态','操作']}>{s.repairs.filter(r=>match(r.device_id,r.group_id)&&(!st||r.status===st)).map(r=><tr key={r.id} onClick={()=>open({type:'维修详情',rid:r.id})}>
       <td>WX-{String(r.id).padStart(3,'0')}</td><td>{target(r)}</td><td className="wrap">{r.note}</td><td>{r.alert_id?'#'+r.alert_id+' '+s.alerts.find(a=>a.id===r.alert_id)?.kind:'—'}</td><td>{dt(r.time)}<small>{r.operator}</small></td><td><Tag value={r.status}/></td><td><button className="link">{r.status==='已完成'?'详情':'复核'}</button></td>
     </tr>)}</Table></section>
@@ -103,7 +107,7 @@ export function GroupPage({c,id}:{c:Ctx,id:number}){
       {groupDevices(id).map(d=>{
         const check=s.inspections.find(a=>a.device_id===d.id&&a.time.startsWith(s.today))
         return <div className="row" key={d.id}><button className="left" onClick={()=>open({type:'设备详情',id:d.id})}><b>{d.name} · {d.code}</b><small>{statuses[status(d)]}　{check?'今日排查'+check.result:'今日未排查'}</small></button>
-          <button className="btn" onClick={()=>open({type:'逐台排查',gid:id,id:d.id})}>排查</button></div>
+          <button className="link" onClick={()=>go(12,'',d.id)}>AI 问诊</button><button className="btn" onClick={()=>open({type:'逐台排查',gid:id,id:d.id})}>排查</button></div>
       })}
     </section>
     <section className="panel"><div className="panelhead"><h2>待复核维修</h2></div>
@@ -129,14 +133,14 @@ function HistoryPage({c,filter,did}:{c:Ctx,filter?:string,did?:number}){
     <div className="toolbar">
       <input type="date" aria-label="起始日期" max={f.end||s.today} value={f.start} onChange={e=>update('start',e.target.value)}/>至
       <input type="date" aria-label="结束日期" min={f.start} max={s.today} value={f.end} onChange={e=>update('end',e.target.value)}/>
-      <Select all="全部记录" list={['设备','分组','设备类型','耗损','功耗','周能耗','能耗基准','巡检','告警','维修']} value={f.category} set={v=>update('category',v)}/>
+      <Select all="全部记录" list={['设备','分组','设备类型','耗损','功耗','周能耗','能耗基准','巡检','告警','维修',...careEvents]} value={f.category} set={v=>update('category',v)}/>
       <Select all="全部设备" list={s.devices.map(d=>[String(d.id),label(d.id)])} value={f.device_id} set={v=>update('device_id',v)}/>
       <Select all="全部分组" list={s.groups.map(g=>[String(g.id),gn(g.id)])} value={f.group_id} set={v=>update('group_id',v)}/>
       <input placeholder="操作员" value={f.operator} maxLength={30} onChange={e=>update('operator',e.target.value)}/>
       <Select all="全部告警类型" list={kinds} value={f.kind} set={v=>update('kind',v)}/>
       <button className="link" onClick={()=>{set(defaults);turn(1)}}>重置</button>
     </div>
-    <div className="summary"><span>共 {data.total} 条记录</span><div className="inline">{['csv','json'].map(fmt=><a className="link" href={'/api/export?table=history&fmt='+fmt+'&'+query} key={fmt}><Download size={14}/>{fmt.toUpperCase()}</a>)}</div></div>
+    <div className="summary"><span>共 {data.total} 条记录</span><div className="inline">{['csv','json'].map(fmt=><a className="link" onClick={exportClick} href={'/api/export?table=history&fmt='+fmt+'&'+query} key={fmt}><Download size={14}/>{fmt.toUpperCase()}</a>)}</div></div>
     {failed?<Empty text="历史查询失败"/>:<Table cols={['操作时间','操作','设备 / 分组','记录详情','操作员','追溯']}>{data.items.map(e=><tr key={e.id} onClick={()=>open({type:'操作快照',event:e})}>
       <td>{dt(e.time)}</td><td>{e.action}</td><td>{String(e.snapshot.device_code||e.snapshot.group_name||e.snapshot.name||'—')}</td><td className="wrap">{e.detail}</td><td>{e.operator}</td><td><button className="link">查看</button></td>
     </tr>)}</Table>}
@@ -144,8 +148,8 @@ function HistoryPage({c,filter,did}:{c:Ctx,filter?:string,did?:number}){
   </section>
 }
 function ExportPage(){
-  const tables=[['all','全部数据与操作快照'],['devices','设备台账'],['types','设备类型'],['groups','设备分组'],['inspections','巡检与排查'],['wear','耗损变更'],['power','每日用电与修正记录'],['weekly','周能耗与修正记录'],['week_rules','冬夏季能耗基准'],['alerts','告警处理'],['repairs','维修与复核'],['history','全部操作历史']]
+  const tables=[['all','全部数据与操作快照'],['devices','设备台账'],['types','设备类型'],['groups','设备分组'],['inspections','巡检与排查'],['wear','耗损变更'],['power','每日用电与修正记录'],['weekly','周能耗与修正记录'],['week_rules','冬夏季能耗基准'],['care','运行状态、评估、诊断与节能经验'],['cases','节能行业案例'],['alerts','告警处理与能耗复核'],['repairs','维修与复核'],['history','全部操作历史']]
   return <section className="panel"><div className="panelhead"><h2>结构化数据导出</h2></div><div className="footnote">导出当前数据库完整记录，CSV 可用 Excel 打开。按条件导出请前往历史查询。</div>
-    {tables.map(([key,label])=><div className="row" key={key}><b>{label}</b><div className="inline"><a className="btn" href={'/api/export?fmt=json&table='+key}><FileJson size={16}/>JSON</a><a className="btn" href={'/api/export?fmt=csv&table='+key}><FileSpreadsheet size={16}/>CSV</a></div></div>)}
+    {tables.map(([key,label])=><div className="row" key={key}><b>{label}</b><div className="inline"><a className="btn" onClick={exportClick} href={'/api/export?fmt=json&table='+key}><FileJson size={16}/>JSON</a><a className="btn" onClick={exportClick} href={'/api/export?fmt=csv&table='+key}><FileSpreadsheet size={16}/>CSV</a></div></div>)}
   </section>
 }

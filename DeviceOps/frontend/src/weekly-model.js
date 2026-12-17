@@ -19,6 +19,8 @@ export function ruleAt(db, id, day) {
 }
 export function rangeFor(rule, day) {
   const month = Number(day.slice(5,7))
+  const transition = typeof rule.transition_months==='string'?JSON.parse(rule.transition_months):rule.transition_months
+  if(transition?.includes(month))return {rule_id:rule.id,season:'过渡季',lower:rule.transition_min,upper:rule.transition_max}
   const winter = (month-rule.winter_from+12)%12 < (rule.summer_from-rule.winter_from+12)%12
   return {
     rule_id:rule.id,season:winter?'冬季':'夏季',

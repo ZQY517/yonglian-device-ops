@@ -1,0 +1,104 @@
+# 永联物业 · 能耗、问诊与健康评估交付说明
+
+[公开演示](https://xunwei-ops-demo.pages.dev/) · [问诊](https://xunwei-ops-demo.pages.dev/#consult/1) · [周能耗](https://xunwei-ops-demo.pages.dev/#weekly/1) · [健康档案](https://xunwei-ops-demo.pages.dev/#health/1) · [知识库](https://xunwei-ops-demo.pages.dev/#knowledge)
+
+## 路演顺序
+
+1. **先讲排污泵异响**。打开「AI 问诊」，选择 PWB-001，输入“排污泵异响”。系统识别给排水类与运行异响。依次选“间歇刮擦或撞击”和“电流升高且波动，流量下降”。在报告中查看 0.38、0.27、0.20 三个主要候选及四项低概率原因。对照安全前置、排查步骤、分支建议和闭环动作。点击「回写健康档案」，展开「问诊归档」核对结论。巡检逐台排查、告警详情也可直接进入问诊。
+2. **展示基准与节能**。在能耗优化选一台在用设备，设置冬季 170–230、夏季 220–280 kWh/周。需要过渡季时点选月份并填范围。可用「批量基准」同时选择多台。按统计周周一所属季节，输入上限值应为正常，再输入上限加 1 生成待复核预警。点击明细中的「待复核」，填写意见并选已确认或已忽略。已确认可关联维修，已忽略关闭本次告警。将读数修正至低于下限，标记偏低，不新增预警。超限建议可引用至设备档案。点「节能知识库」搜索“地库公共照明”，查看红外、声控、分时示例。管理员新增同类型和同偏离方向的经验后会优先显示。
+3. **演示四档联动**。从健康档案选运行中的设备，点「健康评估」。预览页的四个示例按钮仅更改试算输入，不改台账，保存时才写入档案和触发联动。建议先试健康、关注，再演示预警。预警后设备处于维修中，从维修管理复核后可继续评分。高危示例可查看责任人与主管的站内通知，登记专业评估结论。评估分数本身不会执行停机或报废。
+4. **核对记录**。在「历史查询」选择运行状态、健康评估、问诊归档、引用建议、自有经验或告警，查看操作快照。在「数据导出」下载全部或单表 JSON、CSV。嵌套对象以 JSON 字符串写入 CSV。时间使用 UTC+8，统计日与操作时间分别保留。
+
+![人工评估及分项预览](health.png)
+
+## 运行与数据边界
+
+- 公网版沿用 Pages、Worker 与 D1，访客共用可编辑数据。请只录模拟信息。选人用于留痕，未设置生产级鉴权。
+- 纯静态版在 CloudflarePages 目录运行 `npm ci` 和 `npm run build:static`，部署 `site` 内容即可。可在该目录运行 `python -m http.server 8080 --directory site` 后访问 http://localhost:8080/ 。只能通过 HTTP(S) 加载。首次从合成数据初始化 IndexedDB，跨浏览器和跨设备互不共享，清除站点数据会重置。分组入口用 `?inspect=3`。不需要接口服务器和传感器。
+- 本地版使用 FastAPI 与 SQLite，按原启动方式运行。老版本端口被占用时启动器依次尝试 8767、8769 等。数据库首次启动自动补表和新增字段，不清空既有数据。真实飞书仅留在原有本地告警通道，高危联动采用站内模拟。
+- `service.ts` 是页面请求适配层。上线真实服务时沿用以下请求结构，并在服务端补充身份鉴权、重新计算分数、通知投递及审批系统校验。当前 Demo 由前端计算并提交可追溯的评分快照。知识库和问诊为本地规则，通用行业示例不承诺节电比例，置信度是演示参考值。其余设备使用通用问诊，排污泵异响有专门规则。严禁将问诊输出作为现场作业许可。
+- 季节区间按周一月份确定，过渡季覆盖所选月份，冬夏起始月可配。基准调整从本周生效，本周读数自动复算，历史快照保留。趋势虚线仍取前四个自然周、同季、同版本正常读数的中位数，缺样取区间中点。虚线不改变上下限规则。旧版历史预警保留。
+
+## 数据结构和接口
+
+新增 `care` 逻辑表。SQLite 直接存表，D1 复用 records 集合与 revisions 版本校验，静态版使用 IndexedDB 中同构数组。每条写入同时产生 history 或 events 操作快照。
+
+| 字段 | 含义 |
+| --- | --- |
+| id、event | 记录编号和事件类型，按新增顺序保留历史 |
+| device_id、group_id | 设备及当时组号，全局经验可为空 |
+| detail、payload | 便于检索的简述与结构化详情，SQLite 用 JSON 文本存储 |
+| operator、time | 操作员和带 +08:00 的时间 |
+
+| 事件或对象 | 关键字段和含义 |
+| --- | --- |
+| 运行状态 | state、previous、reason、approval、approved 记录状态、前值、依据和审批信息。管理员登记报废或恢复的审批结果。历史默认先查退役，再查未完维修、故障标志，最后取最新人工状态，无历史的在用示例设备默认运行 |
+| 健康评估 | inputs 与 values 按相同下标保存输入说明和值。template、weights、dimensions、base、deductions、total、red、score、grade、action、memo、version 记录模板、分项、加权、扣分、红线、结论、备注和版本 |
+| 健康联动、站内通知、大修报废评估、评估结论 | assessment_id 指向评分，repair_id、due 关联工单及期限，recipient、channel 记录通知对象及渠道，task_id、conclusion 对应专业结论 |
+| 问诊归档 | dialogue、questions、symptom、category、report、engine、alert_id 保存对话、追问、分类、五段结论、引擎版本与告警来源 |
+| 自有经验、引用建议、cases | type、direction、feature、advice、source 为设备类型、偏离方向、异常特征、建议与来源。引用保留案例 ID、作者、周一日期及读数 ID。cases 为只读行业案例集合 |
+| week_rules | 新增 transition_months、transition_min、transition_max。冬夏和过渡季均按 kWh/周记录。批量设置仍逐台生成版本 |
+| alerts | review_status 为待复核、已确认、已忽略或已解除，reviewer、reviewed_at、review_note 保存复核人、时间、意见。与原处理状态 status 分开，确认后仍可派修 |
+| repairs | due 为健康预警工单截止日，初始状态为待检修，沿用维修复核流程 |
+| devices 导出字段 | operating_state、state_time、state_operator、week_rule、health_score、health_grade、assessed_at 为当前状态、变更信息、周基准和最近有效评分。非运行时当前评分留空，历史仍可追溯 |
+
+所有写请求带 operator 和 role。原接口路径保留。
+
+| 接口 | 请求或返回 |
+| --- | --- |
+| POST /api/week_rules | device_id、可选 device_ids、冬夏范围与起始月、可选过渡月份及范围。批量提交为一次事务 |
+| POST /api/weekly | device_id、day、value，超上限生成预警 |
+| POST /api/week_review | id、value、rule_id、decision、note，校验读数和基准版本，避免重复复核 |
+| POST /api/care | event、device_id、detail、payload，写入对应档案及联动 |
+| GET /api/state、/api/history | 返回 care、原始业务数据、最近操作或筛选快照。静态版由浏览器适配层实现同构请求 |
+| GET /api/export | table 支持 all、care、cases 和原有表，fmt 支持 json、csv |
+
+## 评分公式与参数
+
+以所提供工作簿的「设备打分表」第 7–41 行和「标准与说明」第 23–49 行为依据。D1 使用表中实际公式，实测值超过基准才扣分。评分配置和计算集中在两版前端各自的 `src/model.ts` 的 `config` 和 `score()`。修改时保持两个文件一致。量纲、基准值及报警值是演示示例，正式使用须按铭牌、规程和专业意见核准。
+
+| 模板 | D1 运行参数 | D2 可靠性 | D3 维保 | D4 巡检 | D5 寿命 |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 给排水、供配电 | 30% | 25% | 20% | 15% | 10% |
+| 电梯 | 35% | 20% | 25% | 10% | 10% |
+| 消防 | 15% | 20% | 30% | 25% | 10% |
+| 无在线监测通用 | 0% | 35% | 30% | 25% | 10% |
+| 弱电智能化 | 25% | 30% | 20% | 15% | 10% |
+
+设 R(x) = 100 × min(1,max(0,x))，各维度最低为 0 分。所有百分比按 0–100 数值输入。
+
+- D1 以温度、振动、额定电流占比、压力偏差为例，基准与报警点分别为 60/85、1.8/4.5、70/105、5/20。令 h = max(0,(实测−基准)/(报警−基准))。单项分 = max(0,100−70 min(h,1)−30 max(0,h−1))，子权重 30%、30%、20%、20%。
+- D2 = 0.4 R(1−年故障次数/4) + 0.3 R(MTBF/3000) + 0.3 R(1−停机率/5) − min(30,10 × 90 天重复故障数)。
+- D3 = 0.4 R(保养完成率/98) + 0.3 R(按期完成率/95) + 0.3 R(整改率/100)。
+- D4 = 0.6 × 巡检执行率 + 0.4 × 隐患闭环率 − 2 × 一般隐患数 − 5 × 较大隐患数 − 20 × 重大隐患数。重大隐患未按期整改还应人工勾选红线。
+- D5 = R((1−已用年限/设计寿命)/0.5) − min(15,5 × 大修次数)。不根据役龄推算耗损率。
+
+**最终分 = 四舍五入至 1 位小数的 min(封顶分, max(0, Σ各维度分 × 各自权重 − 时间扣分 − 补充扣分))。** 正常封顶 100，人工选择安全红线后封顶 49。时间扣分为保养超期每天 0.2、隐患逾期每条 0.5，分别最多 10 分。
+
+为覆盖新增指标，以下为本次 Demo 另设的可调补充扣分，每项最多 10 分。都在 config.extra 配置，附表原公式未规定这些系数。
+
+| 因素 | 扣分 |
+| --- | --- |
+| 耗损 | max(0,人工耗损率−30) × 0.15 |
+| 能耗 | 最近统计周超出最近边界的幅度百分数 × 0.2。区间内为零，缺数据时可手工估值并备注 |
+| 时长 | max(0,累计运行小时/设计运行小时−0.5) × 20 |
+| 告警 | 近 90 天一般 × 0.5 + 较大 × 2 + 重大 × 5。预填时忽略已忽略预警，耗损 ≥90% 暂定重大，其余耗损暂定较大，能耗为一般。分级次数允许人工校正 |
+
+演示模板给出的四组试算分别为 98.6、78.2、56.5、49.0。评分 ≥85 常规巡检，70 至不足 85 加密巡检并提示下次维保重点检查，50 至不足 70 自动生成 7 天内处理的检修工单，低于 50 生成两条站内模拟通知并发起大修或报废评估。系统按保存时的快照执行联动。运行状态变更、维修复核和处置结论均可追溯。
+
+## 文件清单
+
+下表中的前端路径分别以 `CloudflarePages/src/` 和 `DeviceOps/frontend/src/` 为根目录。两套独立源码包共享业务口径。打分工作簿、运行数据库、通知密钥及访客输入均未加入源码仓库。
+
+| 范围 | 新增 | 修改 |
+| --- | --- | --- |
+| 两套前端 | Advice.tsx、Consult.tsx、Health.tsx、care.css、cases.json、diagnosis.ts、model.ts、service.ts | Dashboard.tsx、Dialog.tsx、Pages.tsx、Weekly.tsx、data.ts、main.tsx、weekly-model.js、weekly-model.d.ts |
+| CloudflarePages | src/browser-store.js、src/browser-store.d.ts、static-build.mjs、test-care.mjs | engine.js、read.js、worker.js、package.json、tsconfig.json、README.md |
+| DeviceOps | care.py | frontend/src/style.css、frontend/tsconfig.json、main.py、store.py、weekly.py、run.py、test_demo.py、README.md |
+| 根目录与文档 | docs/implementation.md、docs/consult.png、docs/health.png | README.md、.gitignore、docs/dashboard.png、docs/devices.png、docs/weekly.png、docs/inspection.png |
+
+## 验证
+
+- 在 CloudflarePages 下执行 `npm ci`、`npm run build`、`npm run build:static` 和 `node test-care.mjs`。
+- 在 DeviceOps/frontend 下执行 `npm ci`、`npm run build`。在 DeviceOps 下安装 requirements.txt、pytest 和 httpx 后执行 `python -m pytest -q test_demo.py`。
+- 在独立测试库验证三种运行方式的追问归档、批量基准、低值标记、超限复核、知识库引用、四档试算、维修复核、模拟通知、状态持久化、二维码和 JSON/CSV 导出。公开站只做读取和界面核对。
