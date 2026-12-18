@@ -1,4 +1,4 @@
-# 连峰物业设备全生命周期数智化平台
+# 联峰物业设备全生命周期数智化平台
 
 [打开在线平台](https://xunwei-ops-demo.pages.dev/) · [手机巡检](https://xunwei-ops-demo.pages.dev/inspect/3) · [巡检问诊助手](https://xunwei-ops-demo.pages.dev/#consult/1) · [界面导览](#界面导览) · [运行与部署](#运行与部署)
 

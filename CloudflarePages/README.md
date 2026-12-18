@@ -1,4 +1,4 @@
-# 连峰物业设备全生命周期数智化平台 · Cloudflare Pages 版
+# 联峰物业设备全生命周期数智化平台 · Cloudflare Pages 版
 
 前端使用 React 和 TypeScript，Pages 的 `_worker.js` 处理 `/api/` 接口，数据保存在 D1。部署时只发布构建生成的 `dist` 目录。
 

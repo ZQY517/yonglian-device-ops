@@ -16,7 +16,7 @@ import {Consult} from './Consult'
 import {Knowledge} from './Advice'
 import {HeartPulse,Stethoscope,BookOpen} from 'lucide-react'
 import {standalone} from './service'
-const brandMark='/logo.svg?v=lianfeng'
+const brandMark='/logo.svg?v=lianfeng2'
 const routes=['','devices','inspection','power','alerts','repairs','history','export','settings','inspect','weekly','health','consult','knowledge']
 const icons=[LayoutDashboard,Boxes,ClipboardCheck,ChartNoAxesCombined,Bell,Wrench,History,Download,Settings,ScanLine,ChartSpline,HeartPulse,Stethoscope,BookOpen]
 const scan=Number((standalone&&new URLSearchParams(location.search).get('inspect'))||location.pathname.match(/^\/inspect\/(\d+)/)?.[1]||0)
@@ -78,7 +78,7 @@ function App(){
     return <button key={i} title={pages[i]} onClick={()=>go(i)} className={'navitem '+(page===i?'active':'')}><Icon size={19}/><span>{pages[i]}</span>{i===4&&unresolved.length>0&&<b>{unresolved.length}</b>}{i===11&&assessmentTasks(s!).length>0&&<b>{assessmentTasks(s!).length}</b>}</button>
   }
   const profile=<button className="profile" title="切换操作员" onClick={()=>open({type:'切换操作员'})}><strong>{u.operator.slice(-1)}</strong><span>{u.operator}<small>{u.role}</small></span><ChevronDown size={15}/></button>
-  const logo=<button className="brand" aria-label="连峰物业" onClick={()=>go(0)}><img src={brandMark} alt=""/><strong>连峰物业</strong></button>
+  const logo=<button className="brand" aria-label="联峰物业" onClick={()=>go(0)}><img src={brandMark} alt=""/><strong>联峰物业</strong></button>
   function btn(title:string,Icon:typeof Plus,primary=false,label?:string){
     return <button className={'btn '+(primary?'primary':'')} onClick={()=>open({type:title})}><Icon size={17}/>{label||title}</button>
   }
@@ -105,7 +105,7 @@ function App(){
       <div className="workspace">
         <header>
           <button className="iconbtn toggle" aria-label="切换导航" onClick={()=>window.innerWidth<=900?sidebar(true):collapse(!narrow)}><PanelLeft size={19} className="desktop"/><Menu size={21} className="mobile"/></button>
-          <span className="headtitle">连峰物业<span>设备全生命周期数智化平台</span></span>
+          <span className="headtitle">联峰物业<span>设备全生命周期数智化平台</span></span>
           <button className="search" aria-label="快速搜索" onClick={()=>open({type:'快速搜索'})}><Search size={16}/><span>搜索设备、分组</span><kbd>Ctrl K</kbd></button>
           <button className="iconbtn bell" aria-label="未结告警" onClick={()=>go(4,'未结')}><Bell size={20}/>{!!unresolved.length&&<i/>}</button>
           {profile}

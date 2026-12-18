@@ -1,4 +1,4 @@
-# 连峰物业 · 巡检、告警、能耗、问诊与健康评估交付说明
+# 联峰物业 · 巡检、告警、能耗、问诊与健康评估交付说明
 
 [公开平台](https://xunwei-ops-demo.pages.dev/) · [问诊](https://xunwei-ops-demo.pages.dev/#consult/1) · [周能耗](https://xunwei-ops-demo.pages.dev/#weekly/1) · [健康档案](https://xunwei-ops-demo.pages.dev/#health/1) · [知识库](https://xunwei-ops-demo.pages.dev/#knowledge)
 
